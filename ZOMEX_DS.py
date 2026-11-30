@@ -87,7 +87,7 @@ class ZOMEXDS() :
         Returns an interpolator of the planet at the given phase and order ;
         """
         wl,flux = ZOMEXFM.load_data(self.f_planet,phase_index,order)
-        wl = wl / 1e7          # provisoire : à corriger à la source
+        
         return PchipInterpolator(wl,flux)
     
     def _build_wl(self,wl_min,wl_max,resolution) : 
@@ -115,14 +115,12 @@ class ZOMEXDS() :
         wl_order_high = self._build_wl(lmin*(1-margin),(1+margin)*lmax,DS.resolution*5)
         self.data_order_high = np.zeros((self.n_obs,len(wl_order_high)))
         self.data_order_high_tell = np.zeros((self.n_obs,len(wl_order_high)))
-        print(wl_order_high)
         ### calculate oversampled tellurics
         if DS.consider_tellurics:
             self.tell_high = self.tellurics_interp(wl_order_high).clip(min=0) ### ensure that there are no negative values
         ### Then we create the final wavelength range for our data, at the given resolution
         ### We do as in SPIRou : the pixel size is half the resolution
         wl_order = self._build_wl(lmin,lmax,2*DS.resolution)
-        print(wl_order)
         if DS.consider_tellurics:
             self.tell_fin = self.tellurics_interp(wl_order).clip(min=0)
         #plt.plot(wl_order_high,self.star_interp(wl_order_high*10)/np.max(self.star_interp(wl_order_high*10)))
@@ -148,25 +146,28 @@ class ZOMEXDS() :
             if DS.consider_flux_variations:
                 #data_order_high[i]*= random.gauss(np.mean(I_spirou[indice_order]),np.std(np.mean(I_spirou[indice_order],axis=1)))
                 pass
-            ### Add the planet, doppler shifted by its orbital velocity
-            #if window[t]>0:
-                #if phase_dependency:
             #plt.plot(wl_order_high,self.data_order_high[i])
             model_interp = self._planet_at_phase(i,int(order[0]))
-            wl_m, fl_m = ZOMEXFM.load_data(self.f_planet, i, int(order[0]))
-            print("ordre demandé :", order, " lmin, lmax :", lmin, lmax)
-            print("modèle wl :", wl_m.min(), wl_m.max(), len(wl_m))
-            print("modèle flux : min", fl_m.min(), "max", fl_m.max(), "nan", np.isnan(fl_m).sum())
-            print("grille demandée :", wl_order_high.min(), wl_order_high.max())
+            #print("ordre demandé :", order, " lmin, lmax :", lmin, lmax)
+            #print("modèle wl :", wl_m.min(), wl_m.max(), len(wl_m))
+            #print("modèle flux : min", fl_m.min(), "max", fl_m.max(), "nan", np.isnan(fl_m).sum())
+            #print("grille demandée :", wl_order_high.min(), wl_order_high.max())
 
-            plt.plot(wl_m, fl_m, label="modèle brut"); plt.legend(); plt.show()
+            #plt.plot(wl_m, fl_m, label="modèle brut"); plt.legend(); plt.show()
             #print(np.mean(self.star_interp(wl_order_high))/np.mean(model_interp(wl_order_high)))
-            plt.plot(wl_order_high,model_interp(wl_order_high))
-            self.data_order_high[i] *= (1.+100000*(OP.Rp/OP.Rs)**2 * model_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0))/self.data_order_high[i]) #EMISSION CASE
+            contrast_boost=100
+
+            self.data_order_high[i] *= (1.+contrast_boost*(OP.Rp/OP.Rs)**2 * model_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0))/self.data_order_high[i]) #EMISSION CASE
                 #else:
                     #data_order_high[t] *= (1.-model_interp(wl_order_high*(1-(Vc[t]+Vp[t])/c0))*window[t]) # TRANSIT CASE
-            #plt.plot(wl_order_high,self.data_order_high[i])
-            plt.show()
+            #if i==25 : 
+            #    plt.plot(wl_order_high,6e13*model_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0))/self.data_order_high[i])
+            #    plt.plot(wl_order_high,100*model_interp(wl_order_high))
+
+            #    plt.plot(wl_order_high,test)
+            
+            #    plt.plot(wl_order_high,self.data_order_high[i])
+            #    plt.show()
             self.data_order_high[i] /= np.max(self.data_order_high[i]) ### We normalize the data to 1, not a big deal
 
             ### Add tellurics
