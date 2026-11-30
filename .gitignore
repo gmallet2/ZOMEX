@@ -9,3 +9,4 @@ read_functions.py
 *.params
 /models
 *.h5
+/data
