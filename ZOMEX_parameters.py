@@ -17,7 +17,7 @@ class OrbitalParameters() :
     Rp       = 127937.13 #Planet radius  [km]
     Rs       = 1316082.6  #Stellar radius [km] 
     Ks        = 0.12    # RV semi-amplitude of the star orbital motion due to planet [km/s]
-    Kp        = 196.4  # RV semi-aplitude of the planet
+    Kp        = 130.4  # RV semi-aplitude of the planet
     V_inj     = 0.0   # injected Doppler shift of the model
     V0        = -1.08   #Stellar systemic velocity [km/s]
 

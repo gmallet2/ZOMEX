@@ -155,7 +155,7 @@ class ZOMEXDS() :
 
             #plt.plot(wl_m, fl_m, label="modèle brut"); plt.legend(); plt.show()
             #print(np.mean(self.star_interp(wl_order_high))/np.mean(model_interp(wl_order_high)))
-            contrast_boost=100
+            contrast_boost=1
 
             self.data_order_high[i] *= (1.+contrast_boost*(OP.Rp/OP.Rs)**2 * model_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0))/self.data_order_high[i]) #EMISSION CASE
                 #else:
