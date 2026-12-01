@@ -29,7 +29,6 @@ class ZOMEXDS() :
         self.f_planet = f_planet
         self.emission_or_transit = emission_or_transit
         self.orders = np.loadtxt(Directions.data_dir+f_orders)  #SPIRou order wavelength
-        print(self.orders)
         with h5py.File(self.f_planet, "r") as f:
             self.phases = f["phase"][:]/(np.pi*2) #from [0,2*pi] -> [0,1]
 
@@ -101,6 +100,15 @@ class ZOMEXDS() :
             l_wl.append(wl_next)
         return np.array(l_wl)
     
+    def _create_spectrum_at_phase(self,phase,order,wl) : 
+        contrast_boost = 1
+        star_data = self.star_interp(wl*10*(1-self.Vc[phase]/DS.c0))#shifting star + 10 because star wl is in Angström
+        planet_interp = self._planet_at_phase(phase,int(order[0]))#Interpolating planet
+        pl = planet_interp(wl*(1-(self.Vc[phase]+self.Vp[phase])/DS.c0)) #Shifing planet
+        flux = star_data +contrast_boost*(OP.Rp/OP.Rs)**2*pl#Adding planet to star
+        flux/=np.max(flux)#Normalization
+        if DS.consider_tellurics: flux = flux*self.tell_high**self.airmass[phase]#Adding tellurics
+        return flux
     def _run_one_order(self,order) : #Order : [31.0,lambda_min,lambda_max,lambda_median]
         """
         This task processes the data simulation for one given order (at all phases) ;
@@ -113,7 +121,7 @@ class ZOMEXDS() :
 
         margin = 0.003
         wl_order_high = self._build_wl(lmin*(1-margin),(1+margin)*lmax,DS.resolution*5)
-        self.data_order_high = np.zeros((self.n_obs,len(wl_order_high)))
+        data_order_high = np.zeros((self.n_obs,len(wl_order_high)))
         ### calculate oversampled tellurics
         if DS.consider_tellurics: self.tell_high = self.tellurics_interp(wl_order_high).clip(min=0) ### ensure that there are no negative values
         ### Then we create the final wavelength range for our data, at the given resolution
@@ -135,24 +143,14 @@ class ZOMEXDS() :
             blaze_order = blaze_interp(wl_order)
             blaze_and_noise_order = 1+(noise_order)*np.max(np.sqrt(blaze_order))/np.sqrt(blaze_order)
 
-        contrast_boost = 1
         for i in range(self.n_obs):
-
-            star_data = self.star_interp(wl_order_high*10*(1-self.Vc[i]/DS.c0))#shifting star
-            planet_interp = self._planet_at_phase(i, int(order[0]))#Interpolating planet
-            pl = planet_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0)) #Shifing planet
-            flux = star_data + contrast_boost*(OP.Rp/OP.Rs)**2 * pl#Adding planet to star
-            flux/=np.max(flux)#Normalization
-            if DS.consider_tellurics: flux = flux*self.tell_high**self.airmass[i]
-            self.data_order_high[i] = flux
-
+            data_order_high[i] = self._create_spectrum_at_phase(i,order,wl_order_high)
         
-        broadened_data = Tools.broaden_log(self.data_order_high, DS.resolution*5, DS.sigma, DS.c0, axis=1) #Broadening of all the phases at the same time
+        broadened_data = Tools.broaden_log(data_order_high, DS.resolution*5, DS.sigma, DS.c0, axis=1) #Broadening of all the phases at the same time
 
         #Vectorized integration over a pixel of the instrument ;
         pixel_data = CubicSpline(wl_order_high, broadened_data, axis=1)
         wl_pix = wl_order[None,:]/(1.+np.asarray(DS.pixel_array)[:,None]/DS.c0)
-
         data_order = pixel_data(wl_pix).mean(axis=1)
 
         mid = int(len(wl_order)/2)
@@ -173,7 +171,7 @@ class ZOMEXDS() :
         orders_final = []
         if l_orders == "all" : 
             for i in self.orders : 
-                print(i)
+                print("Running for order : "+str(int(i[0])))
                 try :
                     data_order,wl_order,SN_order,blaze_order,tell_order = self._run_one_order(i)
                     plt.plot(wl_order,data_order[0])
@@ -194,7 +192,7 @@ class ZOMEXDS() :
         savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,OP.V0+self.Vs,self.airmass,SN)
         with open(Directions.data_dir+f_save, 'wb') as specfile:
             pickle.dump(savedata,specfile)
-print("DONE")
+            print("END - Saved in "+Directions.data_dir+f_save)
 if __name__=="__main__" : 
     A = ZOMEXDS("orders_spirou.dat","HD209_test.h5")
     A.features("WASP33.pkl")
