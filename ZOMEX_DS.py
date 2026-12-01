@@ -147,12 +147,13 @@ class ZOMEXDS() :
             self.data_order_high[i] = flux
 
         
-        broad = Tools.broaden_log(self.data_order_high, DS.resolution*5, DS.sigma, DS.c0, axis=1) #Broadening of all the phases at the same time
+        broadened_data = Tools.broaden_log(self.data_order_high, DS.resolution*5, DS.sigma, DS.c0, axis=1) #Broadening of all the phases at the same time
 
         #Vectorized integration over a pixel of the instrument ;
-        spl = CubicSpline(wl_order_high, broad, axis=1)
+        pixel_data = CubicSpline(wl_order_high, broadened_data, axis=1)
         wl_pix = wl_order[None,:]/(1.+np.asarray(DS.pixel_array)[:,None]/DS.c0)
-        data_order = spl(wl_pix).mean(axis=1)
+
+        data_order = pixel_data(wl_pix).mean(axis=1)
 
         mid = int(len(wl_order)/2)
         if DS.consider_blaze:
