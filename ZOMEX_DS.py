@@ -32,7 +32,7 @@ class ZOMEXDS() :
         print(self.orders)
         with h5py.File(self.f_planet, "r") as f:
             self.phases = f["phase"][:]/(np.pi*2) #from [0,2*pi] -> [0,1]
-        self.T_obs = OP.T0 + self.phases * OP.Porb
+
         self.n_obs = len(self.phases)
     def load_star(self,f_star_wl,f_star_data) :
         """
@@ -92,7 +92,7 @@ class ZOMEXDS() :
     
     def _build_wl(self,wl_min,wl_max,resolution) : 
         """
-        Build an array ow wavelength between 2 lambdas, at a given resolution
+        Build an array of wavelength between 2 lambdas, at a given resolution
         """
         l_wl = [wl_min]
         wl_next = l_wl[0]
@@ -114,22 +114,19 @@ class ZOMEXDS() :
         margin = 0.003
         wl_order_high = self._build_wl(lmin*(1-margin),(1+margin)*lmax,DS.resolution*5)
         self.data_order_high = np.zeros((self.n_obs,len(wl_order_high)))
-        self.data_order_high_tell = np.zeros((self.n_obs,len(wl_order_high)))
         ### calculate oversampled tellurics
-        if DS.consider_tellurics:
-            self.tell_high = self.tellurics_interp(wl_order_high).clip(min=0) ### ensure that there are no negative values
+        if DS.consider_tellurics: self.tell_high = self.tellurics_interp(wl_order_high).clip(min=0) ### ensure that there are no negative values
         ### Then we create the final wavelength range for our data, at the given resolution
         ### We do as in SPIRou : the pixel size is half the resolution
         wl_order = self._build_wl(lmin,lmax,2*DS.resolution)
-        if DS.consider_tellurics:
-            self.tell_fin = self.tellurics_interp(wl_order).clip(min=0)
+        if DS.consider_tellurics: self.tell_fin = self.tellurics_interp(wl_order).clip(min=0)
         #plt.plot(wl_order_high,self.star_interp(wl_order_high*10)/np.max(self.star_interp(wl_order_high*10)))
         data_order = np.zeros((self.n_obs,len(wl_order)))
         SN_order = np.zeros((self.n_obs))
 
         ### We prepare the noise map at the given SNR
         noise_order = np.zeros(data_order.shape)
-        for i in range(len(data_order)):
+        for i in range(self.n_obs):
             noise_order[i] = np.random.normal(scale=1./np.mean(self.SN_spirou[indice_order])/DS.SN_scaling,size=np.shape(data_order)[1])
             
         ### IF we want blaze, we interpolate the SPIRou blaze and add it to the noise
@@ -138,52 +135,25 @@ class ZOMEXDS() :
             blaze_order = blaze_interp(wl_order)
             blaze_and_noise_order = 1+(noise_order)*np.max(np.sqrt(blaze_order))/np.sqrt(blaze_order)
 
-        for i in range(self.n_obs) : 
-            self.data_order_high[i] = self.star_interp(wl_order_high*10*(1-self.Vc[i]/DS.c0)) ### *10 because phoenix is in Angstrom
-            
-            ### In SPIRou, the flux can vary a lot from one observation to another because of imperfect
-            ### centering of the fiber. I don't know how does that trnaslate to the ELT. You can leave or suppress that
-            if DS.consider_flux_variations:
-                #data_order_high[i]*= random.gauss(np.mean(I_spirou[indice_order]),np.std(np.mean(I_spirou[indice_order],axis=1)))
-                pass
-            #plt.plot(wl_order_high,self.data_order_high[i])
-            model_interp = self._planet_at_phase(i,int(order[0]))
-            #print("ordre demandé :", order, " lmin, lmax :", lmin, lmax)
-            #print("modèle wl :", wl_m.min(), wl_m.max(), len(wl_m))
-            #print("modèle flux : min", fl_m.min(), "max", fl_m.max(), "nan", np.isnan(fl_m).sum())
-            #print("grille demandée :", wl_order_high.min(), wl_order_high.max())
+        contrast_boost = 1
+        for i in range(self.n_obs):
 
-            #plt.plot(wl_m, fl_m, label="modèle brut"); plt.legend(); plt.show()
-            #print(np.mean(self.star_interp(wl_order_high))/np.mean(model_interp(wl_order_high)))
-            contrast_boost=1
+            star_data = self.star_interp(wl_order_high*10*(1-self.Vc[i]/DS.c0))#shifting star
+            planet_interp = self._planet_at_phase(i, int(order[0]))#Interpolating planet
+            pl = planet_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0)) #Shifing planet
+            flux = star_data + contrast_boost*(OP.Rp/OP.Rs)**2 * pl#Adding planet to star
+            flux/=np.max(flux)#Normalization
+            if DS.consider_tellurics: flux = flux*self.tell_high**self.airmass[i]
+            self.data_order_high[i] = flux
 
-            self.data_order_high[i] *= (1.+contrast_boost*(OP.Rp/OP.Rs)**2 * model_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0))/self.data_order_high[i]) #EMISSION CASE
-                #else:
-                    #data_order_high[t] *= (1.-model_interp(wl_order_high*(1-(Vc[t]+Vp[t])/c0))*window[t]) # TRANSIT CASE
-            #if i==25 : 
-            #    plt.plot(wl_order_high,6e13*model_interp(wl_order_high*(1-(self.Vc[i]+self.Vp[i])/DS.c0))/self.data_order_high[i])
-            #    plt.plot(wl_order_high,100*model_interp(wl_order_high))
+        
+        broad = Tools.broaden_log(self.data_order_high, DS.resolution*5, DS.sigma, DS.c0, axis=1) #Broadening of all the phases at the same time
 
-            #    plt.plot(wl_order_high,test)
-            
-            #    plt.plot(wl_order_high,self.data_order_high[i])
-            #    plt.show()
-            self.data_order_high[i] /= np.max(self.data_order_high[i]) ### We normalize the data to 1, not a big deal
+        #Vectorized integration over a pixel of the instrument ;
+        spl = CubicSpline(wl_order_high, broad, axis=1)
+        wl_pix = wl_order[None,:]/(1.+np.asarray(DS.pixel_array)[:,None]/DS.c0)
+        data_order = spl(wl_pix).mean(axis=1)
 
-            ### Add tellurics
-            if DS.consider_tellurics:
-                self.data_order_high_tell[i] = self.data_order_high[i]*self.tell_high**self.airmass[i]
-                ### Broadening of the new data at the instrumental resolution
-                wl_order_high_broad,data_order_high_broad = Tools.broaden(wl_order_high,self.data_order_high_tell[i],DS.sigma*1000)
-            else:
-                wl_order_high_broad,data_order_high_broad = Tools.broaden(wl_order_high,self.data_order_high[i],DS.sigma*1000)
-            self.data_high_broad_interp = CubicSpline(wl_order_high_broad, data_order_high_broad)
-            
-            ### Integrate the intensity over the pixel size. This is performed very naively here
-            tmp = np.zeros(len(wl_order))
-            for pp in DS.pixel_array: 
-                tmp += self.data_high_broad_interp(wl_order/(1.0+(pp)/DS.c0))
-            data_order[i] = tmp/len(DS.pixel_array)
         mid = int(len(wl_order)/2)
         if DS.consider_blaze:
             data_order*= blaze_and_noise_order
@@ -218,7 +188,9 @@ class ZOMEXDS() :
                 tellurics.append(tell_order)
             plt.show()
         window = np.ones_like(self.phases)
-        savedata = (orders_final,wl,data,blaze,tellurics,self.T_obs,self.phases,window,self.berv,OP.V0+self.Vs,self.airmass,SN)
+
+        T_obs = OP.T0 + self.phases * OP.Porb
+        savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,OP.V0+self.Vs,self.airmass,SN)
         with open(Directions.data_dir+f_save, 'wb') as specfile:
             pickle.dump(savedata,specfile)
 print("DONE")

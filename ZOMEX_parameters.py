@@ -1,6 +1,7 @@
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy import signal
+from scipy.ndimage import gaussian_filter1d
 class Directions() : 
     data_dir = "./data/"
     file_star_spec = "lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits"
@@ -63,27 +64,13 @@ class Tools() :
         --> Outputs:    - Planet RV for the input orbital phases
         """
         return k*np.sin(2.*np.pi*phase)+v
-    @classmethod
-    def broaden(_,wl,R,sigma) :  
-        c0 = 299792458.0
-        #we take a kernel of size 50 000 m.s-1, it is exagerated but is safe
-        vlim = 50000.0
-        nv = 5000
-        v = np.linspace(-vlim,vlim,nv)
-        dv = v[1]-v[0]
-        #we interpolate the model onto a regularly spaced speed array
-        w0 = np.mean(wl)
-        speed = c0*(w0/wl-1)
-        speed_int = np.arange(0.995*np.min(speed),0.995*np.max(speed),step=dv)
-        fmod = PchipInterpolator(speed[::-1],R[::-1])
-        mod_int = fmod(speed_int)
-        second_conv = np.exp(-v**2/2/sigma**2) #instrumental kernel
-        conv2_mod = 1/sigma/np.sqrt(2*np.pi)*2*vlim/nv*signal.oaconvolve(mod_int,second_conv,mode="same")  
-        wl_int = w0/(1+speed_int/c0)
-        #the model is largely oversampled and we don't want that, it is going to kill the calculation time
-        diff = len(conv2_mod)/len(wl)
-        spacing = max(1,round(5.*diff/6))
-        return (wl_int[nv:-nv:spacing][::-1],conv2_mod[nv:-nv:spacing][::-1])
 
-
+    @staticmethod
+    def broaden_log(flux,resolution_grid,sigma_kms,c0_kms, axis=-1):
+        """
+        Gaussian convolution, for braodening, at constant speed, with a regular grid, such as
+        (wl_{k+1} = wl_k*(1+1/resolution_grid)). flux can be 1D or 2D (phases x wl).
+        """
+        step=np.log1p(1.0/resolution_grid)
+        return gaussian_filter1d(flux,(sigma_kms/c0_kms)/step,axis=axis,mode="nearest", truncate=6.0)
 
