@@ -155,14 +155,6 @@ class ZOMEXEmissionModel() :
         self.ranges[key] = (wl[0],wl[-1])
         self.wl = None #The common grid has to be rebuilt
 
-    def _range_table(self) : 
-        lines = []
-        for k in self.keys : 
-            x = self.interpolated[k].x
-            R = 1/np.median(np.diff(np.log(x)))
-            lines.append("   area "+k+" : "+format(x[0],".4f")+" - "+format(x[-1],".4f")+" nm, "+str(x.size)+" points, sampling R ~ "+format(R,".0f"))
-        return "\n".join(lines)
-
     def build_common_grid(self,min_overlap=0.5,resolution=None) : 
         """
         Builds the wavelength grid on which the spectrum is computed, from the models loaded with add_model. Each model is evaluated on this grid with its own
@@ -178,37 +170,39 @@ class ZOMEXEmissionModel() :
         if len(self.keys) == 0 : 
             raise ValueError("No model loaded : use add_model first.")
         margin = 1 + self.grid.v_rotation/C #the rotation shifts the wavelengths by +- v_rotation/c : the shifted points have to stay inside every model
-        lo = max(r[0] for r in self.ranges.values())*margin
-        hi = min(r[1] for r in self.ranges.values())/margin
-        if hi <= lo : raise ValueError("The models have no wavelength range in common :\n")
-        ln_common = np.log(hi/lo)
+
+        #wl_low and wl_high will be the boundaries of the common grid.
+        wl_low = max(r[0] for r in self.ranges.values())*margin
+        wl_high = min(r[1] for r in self.ranges.values())/margin
+        if wl_high <= wl_low : raise ValueError("The models have no wavelength range in common :\n")
+        ln_common = np.log(wl_high/wl_low)
         coverage = {k : ln_common/np.log(self.ranges[k][1]/self.ranges[k][0]) for k in self.keys}
         worst = min(coverage,key=coverage.get)
         if coverage[worst] < min_overlap : 
-            raise ValueError("The common range ["+format(lo,".2f")+", "+format(hi,".2f")+"] nm covers only "+format(100*coverage[worst],".0f")+"% of the model of area "+worst+
-                             " (min_overlap = "+str(min_overlap)+") : one model is much more extended than another, or the files are on different ranges. Check them, or lower min_overlap.\n"+self._range_table())
+            raise ValueError("The common range ["+format(wl_low,".2f")+", "+format(wl_high,".2f")+"] nm covers only "+format(100*coverage[worst],".0f")+"% of the model of area "+worst+
+                             " (min_overlap = "+str(min_overlap)+") : one model is much more extended than another, or the files are on different ranges. Check them, or lower min_overlap.\n")
         for k in self.keys : 
             if coverage[k] < 0.999 : 
                 print("Area "+k+" : "+format(100*coverage[k],".0f")+"% of its range is used (common range of the models).")
         ### Sampling of each model inside the common range
         R = {}
         for k in self.keys : 
-            x = self.interpolated[k].x
-            m = (x >= lo) & (x <= hi)
+            wl = self.interpolated[k].x
+            m = (wl>=wl_low) & (wl<=wl_high)
             if m.sum() < 10 : 
                 raise ValueError("Model of area "+k+" has only "+str(int(m.sum()))+" points in the common range.")
-            R[k] = 1/np.median(np.diff(np.log(x[m])))
-        coarse,fine = min(R,key=R.get),max(R,key=R.get)
+            R[k] = 1/np.median(np.diff(np.log(wl[m])))
+        coarse,fine = min(R,key=R.get),max(R,key=R.get) #fine is the best resolution's grid. We'll interpolate other grids on this one...
         if R[fine]/R[coarse] > 2 : 
             warnings.warn("Different samplings : area "+coarse+" (R~"+format(R[coarse],".0f")+") will be interpolated on a grid up to "+format(R[fine]/R[coarse],".1f")+
                           " times finer (area "+fine+", R~"+format(R[fine],".0f")+"). Its lines are not better resolved : differences between areas at that scale are interpolation artefacts.")
         ### Choice of the grid
         if resolution is not None : 
-            n = int(np.log(hi/lo)/np.log1p(1.0/resolution)) + 1
-            g = lo*np.exp(np.arange(n)*np.log1p(1.0/resolution))
+            n = int(np.log(wl_high/wl_low)/np.log1p(1.0/resolution)) + 1
+            g = wl_low*np.exp(np.arange(n)*np.log1p(1.0/resolution))
         else : 
             x = self.interpolated[fine].x
-            g = x[(x >= lo) & (x <= hi)]
+            g = x[(x>=wl_low) & (x <= wl_high)]
         self.wl = g
         print("Common grid : "+format(g[0],".3f")+" - "+format(g[-1],".3f")+" nm, "+str(g.size)+" points.")
 
@@ -273,6 +267,7 @@ class ZOMEXEmissionModel() :
         axes[1].grid()
         plt.tight_layout()
         plt.show()
+
 class ZOMEXEmission() : 
     """
     Computes the emission spectrum of the planet at all the phases, in ONE pass on the whole wavelength range of the models (full spectrum, not order by order).
@@ -301,7 +296,7 @@ class ZOMEXEmission() :
         model = ZOMEXEmissionModel(self.grid,phi=0.0)
         for area,path in model_files.items() : 
             model.add_model(area,CreateSpectra.load(path))
-        model.build_common_grid(min_overlap=min_overlap,resolution=resolution,wl_grid=wl_grid)
+        model.build_common_grid(min_overlap=min_overlap,resolution=resolution)
         print("Spectrum of "+str(model.wl.size)+" wavelengths, "+str(len(self.l_phases))+" phases")
         if self.save_file is None : 
             flux = model.run_chunked(self.l_phases,chunk=chunk)
@@ -341,8 +336,8 @@ if __name__ == "__main__" :
     A.run_simulation({NS:"./models/HD_209/NS_CO.npy",
                       DS:"./models/HD_209/DS_CO.npy",
                       HS:"./models/HD_209/HS_H2O.npy"},chunk=20000,dtype="float64")
-    wl,flux = ZOMEXFM.load_slice("HD209_CO.h5",950,2500)  #a narrow slice : reading [950,2500] would load the whole file
     print(time.time()-t0)
+    wl,flux = ZOMEXFM.load_slice("HD209_CO.h5",950,2500)
     for j in (0,25,50,75):
         plt.plot(wl,flux[j],label="phase "+format(phases[j]/(2*np.pi),".2f"))
     plt.legend()
