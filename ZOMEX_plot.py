@@ -4,6 +4,9 @@ import numpy as np
 class PlotPlanet() : 
     @classmethod
     def plot_planet(_,ax,phi):
+        """
+        Just for correctly displaying the grid of a simulated zomex planet ;
+        """
         planet = plt.Circle((0, 0), 1,color="lightgrey",alpha=0.35)
         ax.add_patch(planet)
         ax.set_xlim(-1.05, 1.05)

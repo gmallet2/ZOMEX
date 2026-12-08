@@ -3,13 +3,6 @@ import h5py
 import numpy as np
 """
 Structure of the file : 
-Group data
-    Group "31" : 
-        Group "1" -> phase index 1
-        Group "2é ->...
-Group phase : array of the phases
-
-FULL-SPECTRUM layout (new, used by ZOMEXEmission.run_simulation) : 
 Group phase : array of the phases (radians)
 Group full : 
     Dataset "wl"   : wavelength (nm), strictly increasing, shape (n_wl,)
