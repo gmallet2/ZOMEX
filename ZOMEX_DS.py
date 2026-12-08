@@ -216,7 +216,7 @@ class ZOMEXDS() :
             pickle.dump(savedata,specfile)
             print("END - "+str(len(orders_final))+" orders saved in "+Directions.data_dir+f_save)
 if __name__=="__main__" : 
-    A = ZOMEXDS("orders_spirou.dat","HD209_full.h5")
+    A = ZOMEXDS("orders_spirou.dat","HD209_CO.h5")
     A.features("WASP33.pkl")
     A.load_star("WAVE_PHOENIX-ACES-AGSS-COND-2011.fits","lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits")
     A.load_tellurics("tellurics_ESO.txt")

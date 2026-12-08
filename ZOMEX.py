@@ -10,9 +10,6 @@ from ZOMEX_spec import CreateSpectra
 from tqdm import tqdm
 import h5py
 from ZOMEX_FM import ZOMEXFM
-NS = 0
-DS = 1
-HS = 2
 
 C = 299792.458  #km/s 
 
@@ -29,9 +26,8 @@ class Grid() :
         -> alpha : the angle of the Hot Spot, in radians
         -> delta : the angle between the Hot Spot and the substellar point, in radians ;
     """
-    def __init__(self, N_mu=100, alpha=np.radians(30),delta=np.radians(30),v_rotation = 5,v_res = 0.1):
-        self.alpha = alpha
-        self.delta = delta
+    def __init__(self, N_mu=100,v_rotation = 5,v_res = 0.1):
+
         radius = np.linspace(0,1,N_mu-1)
         N_beta_max = int(2*np.pi / radius[1])
         N_beta = np.maximum(1,(N_beta_max*radius).astype(int))
@@ -47,7 +43,8 @@ class Grid() :
         self.n = int(np.ceil(2 * self.v_rotation / self.R)) + 1
         self.velocity_grid = np.linspace(-self.v_rotation,self.v_rotation,self.n)
         self.delta_v = self.velocity_grid[1] - self.velocity_grid[0]
-
+        self._compute_limb_darkening()
+        self._compute_speeds()
 
     def _calculate_cart_coords(self) : 
         """
@@ -60,20 +57,15 @@ class Grid() :
 
     def classify_points(self,phi) : 
         """
-        Classify all the points in their respective area : Hot Spot, Night Side or Day Side. It's possible to adapt this code to add areas !
+        Classify all the points in their respective area : you can use GridHSM as a source of inspiration.
         the areas of the points are then saved in an array self.areas of the same number of rows as the array of points ;
         Inputs : 
             -> phi : the phase of the planet (obviously, the classification of the points change with the phase of the planet).
         """
-        P_HS = np.array([np.cos(np.pi + phi + self.delta),np.sin(np.pi + phi + self.delta),0.0])
-        P_N = np.array([np.cos(phi),np.sin(phi),0.0])
-        Z_hotspot = np.clip(self.cart_coords @ P_HS,-1,1) >= np.cos(self.alpha)
-        Z_nightside = np.clip(self.cart_coords @ P_N,-1,1) >= -1e-12 #>= : the points exactly on the limb belong to the night side at phase 0
-        areas = np.where(Z_hotspot,HS,DS)
-        areas[Z_nightside] = NS
-        return areas
+        raise(NotImplementedError,"You need to override this function in your Grid herited class")
 
-    def compute_speeds(self) : 
+
+    def _compute_speeds(self) : 
         """
         Compute an array of radial speeds at each point, considering rotation of the planet ;
         Input : 
@@ -83,7 +75,7 @@ class Grid() :
         theta = np.arccos(self.q_coords[:,0])
         self.radial_speeds = self.v_rotation *np.sin(theta) * np.cos(self.q_coords[:,1])
 
-    def compute_limb_darkening(self) : 
+    def _compute_limb_darkening(self) : 
         """
         Compute an array of limb darkening coefficients at each point, considering gray case -> maybe more realistic case to be implemented
         Those coefficients are then saved in self.limb_darkening, of the same number of rows as the array of points ;
@@ -105,8 +97,10 @@ class Grid() :
     def plot(self,phi) :
         _, ax = plt.subplots(figsize=(8, 8))
         ax.scatter(self.cart_coords[:,1],self.cart_coords[:,2],c = self.classify_points(phi),s=4)
-        PlotPlanet.plot_planet(ax,phi,self.delta,self.alpha)
+        PlotPlanet.plot_planet(ax,phi)
         plt.show()
+
+
 
 class ZOMEXEmissionModel() : 
     """
@@ -125,10 +119,6 @@ class ZOMEXEmissionModel() :
 
         ###Manages the grid, computation of the velocities and limb darkening etc...
         self.grid = grid
-        self.grid.compute_speeds()
-        self.grid.compute_limb_darkening()
-
-
         self.interpolated = {}
         self.keys = [] #The keys corresponding to each model loaded.
         self.wl = None #The wavelength for calculation : they are the same for each model
@@ -171,7 +161,7 @@ class ZOMEXEmissionModel() :
         Computes the spectra of ALL the phases at once, by blocks of wavelength : the memory stays small whatever the number of wavelengths;
         Inputs : 
             -> phases : array of phases (radians) ;
-            -> chunk : number of wavelengths per block (5 000 to 20 000 is a good value) ;
+            -> chunk : number of wavelengths per block (5 000 to 20 000 seems a good value) ;
             -> out : array or h5py dataset of shape (n_phases, n_wl), filled block by block. If None, a numpy array is created.
         """
         if np.any(np.diff(self.wl) <= 0) : 
@@ -193,12 +183,13 @@ class ZOMEXEmissionModel() :
         self.grid.plot(self.phi)
     def plot_all_infos(self) : 
         _, axes = plt.subplots(1, 2, figsize=(12, 5))
-        axes[0].plot(self.wl,self.interpolated[str(NS)](self.wl))
-        axes[0].plot(self.wl,self.interpolated[str(DS)](self.wl))
-        axes[0].plot(self.wl,self.interpolated[str(HS)](self.wl))
+        for i in self.keys : 
+            axes[0].plot(self.wl,self.interpolated[str(i)](self.wl))
+            axes[0].plot(self.wl,self.interpolated[str(i)](self.wl))
+            axes[0].plot(self.wl,self.interpolated[str(i)](self.wl))
 
         axes[0].plot(self.wl,self.final_spectrum)
-        axes[0].legend(["Night Side","Day Side","Hot Spot","Final Combination"])
+        axes[0].legend(self.keys)
         axes[0].set_title("Spectra")
         axes[0].set_xlabel("Wavelength (nanometer)")
         axes[0].set_ylabel("Flux ($erg.s^{-1}.cm^{-2}.cm^{-1}$)")
@@ -223,14 +214,14 @@ class ZOMEXEmission() :
         self.l_phases = np.asarray(l_phases)
         self.save_file = save_file
 
-    def run_simulation(self,model_files,chunk=20000,dtype="float64",phases_to_plot=[]) : 
+    def run_simulation(self,model_files,chunk=20000,dtype="float64") : 
+        
         """
         Inputs : 
             -> model_files : dictionary {area : file}, for example {NS:"NS.npy",DS:"DS.npy",HS:"HS.npy"}. Each file is a 2 columns spectrum (wl in nm, flux) on the SAME wavelength grid
             for all the areas. .npy files load faster than text files.
             -> chunk : number of wavelengths processed at a time (memory vs speed) ;
             -> dtype : type of the spectra in the output file ("float32" halves its size) ;
-            -> phases_to_plot : indices of the phases to plot at the end (planet map + spectra).
         Returns (wl, flux) if save_file is None, else None.
         """
         model = ZOMEXEmissionModel(self.grid,phi=0.0)
@@ -247,12 +238,37 @@ class ZOMEXEmission() :
             return model.wl,flux
 
 if __name__ == "__main__" : 
+    NS = 0
+    DS = 1
+    HS = 2
 
-    grid = Grid(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
+    class GridHSM(Grid) : 
+        def __init__(self, N_mu=100, alpha=np.radians(30), delta=np.radians(30), v_rotation=5, v_res=0.1):
+            super().__init__(N_mu, v_rotation, v_res)
+            self.alpha = alpha
+            self.delta = delta
+
+        def classify_points(self,phi) : 
+            """
+            Overriding the method from Grid, to classify points as I want !
+            """
+            P_HS = np.array([np.cos(np.pi + phi + self.delta),np.sin(np.pi + phi + self.delta),0.0])
+            P_N = np.array([np.cos(phi),np.sin(phi),0.0])
+            Z_hotspot = np.clip(self.cart_coords @ P_HS,-1,1) >= np.cos(self.alpha)
+            Z_nightside = np.clip(self.cart_coords @ P_N,-1,1) >= -1e-12 #>= : the points exactly on the limb belong to the night side at phase 0
+            areas = np.where(Z_hotspot,HS,DS)
+            areas[Z_nightside] = NS
+            return areas  
+        #We can also override the compute_ld and velocities methods, if some area for example have additionnal velocities etc...
+    grid = GridHSM(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
+    #grid.plot(np.radians(10))
+    #grid.plot_ld()
     t0 = time.time()
     phases = np.linspace(0,2*np.pi,100)
-    A = ZOMEXEmission(grid,phases,save_file="HD209_full.h5")
+    A = ZOMEXEmission(grid,phases,save_file="HD209_CO.h5")
     A.run_simulation({NS:"./models/HD_209_CO/NS_CO.npy",
                       DS:"./models/HD_209_CO/DS_CO.npy",
-                      HS:"./models/HD_209_CO/HS_CO.npy"},chunk=20000,dtype="float64")
+                      HS:"./models/HD_209_CO/HS_CO.npy"},chunk=20000)
+    wl,flux = ZOMEXFM.load_slice("HD209_CO.h5",950,2500)
+    plt.plot(wl,flux[0])
     print(time.time()-t0)
