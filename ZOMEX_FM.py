@@ -17,51 +17,6 @@ Group full :
 """
 class ZOMEXFM:
     @classmethod
-    def save_data(_, filename, phase_index, order, wl, data):
-        """
-        Save wavelength and spectrum for one order and phase.
-        """
-
-        with h5py.File(filename, "a") as f:
-
-            data_group = f.require_group("data")
-            order_group = data_group.require_group(str(order))
-
-            # Save wavelength
-            if "wl" not in order_group:
-                order_group.create_dataset("wl", data=wl)
-
-            # Save spectrum
-            phase_name = str(phase_index)
-
-            if phase_name in order_group:
-                del order_group[phase_name]
-
-            order_group.create_dataset(phase_name, data=data)
-
-    @classmethod
-    def load_data(_, filename, phase, order):
-        with h5py.File(filename, "r") as f:
-
-            order_path = f"data/{order}"
-
-            if order_path not in f:
-                raise KeyError(f"Order {order} does not exist.")
-
-            order_group = f[order_path]
-
-            phase_name = str(phase)
-
-            if phase_name not in order_group:
-                raise KeyError(
-                    f"Phase {phase} does not exist for order {order}."
-                )
-
-            wl = order_group["wl"][:]
-            data = order_group[phase_name][:]
-
-        return wl, data
-    @classmethod
     def create_full(_, filename, phases, wl, chunk=20000, dtype="float64"):
         """
         Creates (or overwrites) a file in the full-spectrum layout, with an empty "full/flux" dataset to be filled by blocks.
@@ -75,9 +30,7 @@ class ZOMEXFM:
         with h5py.File(filename, "w") as f:
             f.create_dataset("phase", data=np.asarray(phases))
             f.create_dataset("full/wl", data=np.asarray(wl))
-            f.create_dataset("full/flux", shape=(n_ph, n_wl), dtype=dtype,
-                             chunks=(min(n_ph, 128), min(chunk, n_wl)))
-
+            f.create_dataset("full/flux", shape=(n_ph, n_wl), dtype=dtype,chunks=(min(n_ph, 128), min(chunk, n_wl)))
     @classmethod
     def load_slice(_, filename, wl_min, wl_max):
         """

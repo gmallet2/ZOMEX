@@ -7,7 +7,7 @@ for v in ("NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_N
     os.environ[v] = "1"
 from scipy.interpolate import PchipInterpolator
 from ZOMEX_spec import CreateSpectra
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from tqdm import tqdm
 import h5py
 from ZOMEX_FM import ZOMEXFM
 NS = 0
@@ -126,22 +126,13 @@ class ZOMEXEmissionModel() :
         ###Manages the grid, computation of the velocities and limb darkening etc...
         self.grid = grid
         self.grid.compute_speeds()
-        self.update(phi)
         self.grid.compute_limb_darkening()
 
 
         self.interpolated = {}
         self.keys = [] #The keys corresponding to each model loaded.
         self.wl = None #The wavelength for calculation : they are the same for each model
-        self.models = {} #Dictionnary of all the models loaded. Each item is a np.array() of the data.
-        self.shift_arrays = {} 
 
-    def update(self,new_phase) : 
-        """
-        Update to a new phase -> it calculates the new areas and the new classifications of each point !
-        """
-        self.phi = new_phase
-        self.areas = self.grid.classify_points(self.phi)
 
     def add_model(self,corr_area,data_model) : 
         """
@@ -151,7 +142,6 @@ class ZOMEXEmissionModel() :
             -> data_model : (np.array) : an array with 2 columns, the first one beeing the wavelengths, the second one the data. FOR NOW, IT HAS TO HAVE THE SAME
             WL AS THE OTHER MODELS ALREADY ENTERED IN THE ZOMEX SIMULATION.
         """
-        self.models[str(corr_area)] = data_model[:,1]
         if len(self.keys) == 0:
             self.wl = data_model[:,0]
         else:
@@ -173,13 +163,12 @@ class ZOMEXEmissionModel() :
             areas = g.classify_points(phi)
             for k,key in enumerate(self.keys) :
                 msk = areas == int(key)
-                W[p,k] = np.bincount(idx[msk],weights=ld[msk],minlength=g.n)
+                W[p,k] = np.bincount(idx[msk],weights=ld[msk],minlength=g.n) #For each velocity, we sum the weights of the points of that area with that velocity...
         return W
 
     def run_chunked(self,phases,chunk=20000,out=None) : 
         """
-        Computes the spectra of ALL the phases at once, by blocks of wavelength : the memory stays small whatever the number of wavelengths
-        (the (n_wl x n_velocities) shifted arrays of shift_models() are never built), and the result is the same as run().
+        Computes the spectra of ALL the phases at once, by blocks of wavelength : the memory stays small whatever the number of wavelengths;
         Inputs : 
             -> phases : array of phases (radians) ;
             -> chunk : number of wavelengths per block (5 000 to 20 000 is a good value) ;
@@ -193,7 +182,7 @@ class ZOMEXEmissionModel() :
         n_wl = self.wl.size
         if out is None : 
             out = np.empty((len(phases),n_wl))
-        for a in range(0,n_wl,chunk) : 
+        for a in tqdm(range(0,n_wl,chunk),desc="Computing spectrum") : 
             b = min(a+chunk,n_wl)
             wl_c = np.clip(self.wl[a:b,None]/D[None,:],self.wl[0],self.wl[-1]) #no extrapolation at both ends
             S = np.concatenate([self.interpolated[k](wl_c) for k in self.keys],axis=1) # (n_c, n_areas*n_velocities)
@@ -204,9 +193,9 @@ class ZOMEXEmissionModel() :
         self.grid.plot(self.phi)
     def plot_all_infos(self) : 
         _, axes = plt.subplots(1, 2, figsize=(12, 5))
-        axes[0].plot(self.wl,self.models[str(NS)])
-        axes[0].plot(self.wl,self.models[str(DS)])
-        axes[0].plot(self.wl,self.models[str(HS)])
+        axes[0].plot(self.wl,self.interpolated[str(NS)](self.wl))
+        axes[0].plot(self.wl,self.interpolated[str(DS)](self.wl))
+        axes[0].plot(self.wl,self.interpolated[str(HS)](self.wl))
 
         axes[0].plot(self.wl,self.final_spectrum)
         axes[0].legend(["Night Side","Day Side","Hot Spot","Final Combination"])
@@ -254,13 +243,6 @@ class ZOMEXEmission() :
             ZOMEXFM.create_full(self.save_file,self.l_phases,model.wl,chunk=chunk,dtype=dtype)
             with h5py.File(self.save_file,"a") as f : 
                 model.run_chunked(self.l_phases,chunk=chunk,out=f["full/flux"])
-        for j in phases_to_plot : 
-            if self.save_file is None : row = flux[j]
-            else : 
-                with h5py.File(self.save_file,"r") as f : row = f["full/flux"][j]
-            model.update(self.l_phases[j])
-            model.final_spectrum = np.asarray(row,dtype=float)
-            model.plot_all_infos()
         if self.save_file is None : 
             return model.wl,flux
 
