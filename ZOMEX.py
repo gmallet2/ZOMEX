@@ -68,7 +68,7 @@ class Grid() :
         P_HS = np.array([np.cos(np.pi + phi + self.delta),np.sin(np.pi + phi + self.delta),0.0])
         P_N = np.array([np.cos(phi),np.sin(phi),0.0])
         Z_hotspot = np.clip(self.cart_coords @ P_HS,-1,1) >= np.cos(self.alpha)
-        Z_nightside = np.clip(self.cart_coords @ P_N,-1,1) > 0
+        Z_nightside = np.clip(self.cart_coords @ P_N,-1,1) >= -1e-12 #>= : the points exactly on the limb belong to the night side at phase 0
         areas = np.where(Z_hotspot,HS,DS)
         areas[Z_nightside] = NS
         return areas
@@ -160,27 +160,46 @@ class ZOMEXEmissionModel() :
         self.keys.append(str(corr_area))
         self.interpolated[str(corr_area)] = PchipInterpolator(data_model[:,0],data_model[:,1])
 
-    def shift_models(self):
+    def velocity_weights(self,phases) : 
         """
-        This important function creates an array of interpolations of the models according to the velocity paramter. So, for each point, 
-        we just have to interpolate the right spectrum with the right interpolator depending on the velocity at the point.
+        For each phase and each area, the weight (limb darkening, normalized on the whole disc) of each velocity bin of the velocity grid.
+        Returns an array of shape (n_phases, n_areas, n_velocities). It is small : the phases only act through those weights.
         """
-        D = 1+self.grid.velocity_grid/C
-        for i in self.keys:
-            self.shift_arrays[i] =self.interpolated[i](self.wl[:,None]/D[None,:])
+        g = self.grid
+        ld = g.limb_darkening/np.sum(g.limb_darkening)
+        idx = np.clip(np.rint((g.radial_speeds + g.v_rotation)/g.delta_v).astype(int),0,g.n-1)
+        W = np.zeros((len(phases),len(self.keys),g.n))
+        for p,phi in enumerate(phases) :
+            areas = g.classify_points(phi)
+            for k,key in enumerate(self.keys) :
+                msk = areas == int(key)
+                W[p,k] = np.bincount(idx[msk],weights=ld[msk],minlength=g.n)
+        return W
 
-    def run(self) : 
+    def run_chunked(self,phases,chunk=20000,out=None) : 
         """
-        Run the calculations, by doing a smart sum of the contributions of each point to the final spectrum, for each aera.
+        Computes the spectra of ALL the phases at once, by blocks of wavelength : the memory stays small whatever the number of wavelengths
+        (the (n_wl x n_velocities) shifted arrays of shift_models() are never built), and the result is the same as run().
+        Inputs : 
+            -> phases : array of phases (radians) ;
+            -> chunk : number of wavelengths per block (5 000 to 20 000 is a good value) ;
+            -> out : array or h5py dataset of shape (n_phases, n_wl), filled block by block. If None, a numpy array is created.
         """
-        self.final_spectrum = np.zeros(self.wl.size)
-        for i in self.keys:
-            velocities = self.grid.radial_speeds[self.areas ==int(i)]
-            weights = self.grid.limb_darkening[self.areas==int(i)]/np.sum(self.grid.limb_darkening)
-            indices = np.rint((velocities +self.grid.v_rotation)/self.grid.delta_v).astype(int)
-            indices = np.clip(indices, 0, self.grid.n-1)
-            weights_of_shifts_arrays = np.bincount(indices,weights=weights,minlength=self.grid.n)
-            self.final_spectrum += (self.shift_arrays[i] @ weights_of_shifts_arrays)    
+        if np.any(np.diff(self.wl) <= 0) : 
+            raise ValueError("The wavelengths must be strictly increasing (remove the duplicates if you concatenate several bands).")
+        phases = np.asarray(phases)
+        W = self.velocity_weights(phases).reshape(len(phases),-1)   # (n_phases, n_areas*n_velocities)
+        D = 1 + self.grid.velocity_grid/C
+        n_wl = self.wl.size
+        if out is None : 
+            out = np.empty((len(phases),n_wl))
+        for a in range(0,n_wl,chunk) : 
+            b = min(a+chunk,n_wl)
+            wl_c = np.clip(self.wl[a:b,None]/D[None,:],self.wl[0],self.wl[-1]) #no extrapolation at both ends
+            S = np.concatenate([self.interpolated[k](wl_c) for k in self.keys],axis=1) # (n_c, n_areas*n_velocities)
+            out[:,a:b] = W @ S.T
+        return out
+
     def plot_planet(self) : 
         self.grid.plot(self.phi)
     def plot_all_infos(self) : 
@@ -202,43 +221,56 @@ class ZOMEXEmissionModel() :
         plt.tight_layout()
         plt.show()
 class ZOMEXEmission() : 
-    def __init__(self,grid : Grid,l_phases,l_orders,save_file=None):
-        self.save_file = save_file
+    """
+    Computes the emission spectrum of the planet at all the phases, in ONE pass on the whole wavelength range of the models (full spectrum, not order by order).
+    The orders are cut afterwards by the data simulator (ZOMEX_DS), which reads only the slice of wavelengths it needs.
+    Inputs : 
+        -> grid : a Grid object ;
+        -> l_phases : array of phases, in radians (0 = transit : the observer sees only the night side) ;
+        -> save_file : the .h5 file where the spectra are written block by block (None -> nothing is saved and the arrays are returned) ;
+    """
+    def __init__(self,grid : Grid,l_phases,save_file=None):
         self.grid = grid
-        self.l_phases = l_phases
-        if self.save_file != None : 
-            with h5py.File(self.save_file, "a") as f:
-                f.create_dataset("phase",data=self.l_phases)
-        self.l_orders = l_orders
-    def run_not_parallelized(self,l_orders_to_plot = [31],l_phases_to_plot=[0,20]) : 
-        for i in self.l_orders :
-            print("Order : "+str(i))
-            self.emission_model = ZOMEXEmissionModel(self.grid,phi=np.radians(0))
-            self.emission_model.add_model(NS,CreateSpectra.load_from_txt("./models/HD_209_H2O/NS/"+str(i)+".txt"))
-            self.emission_model.add_model(DS,CreateSpectra.load_from_txt("./models/HD_209_H2O/DS/"+str(i)+".txt"))
-            self.emission_model.add_model(HS,CreateSpectra.load_from_txt("./models/HD_209_H2O/HS/"+str(i)+".txt"))
+        self.l_phases = np.asarray(l_phases)
+        self.save_file = save_file
 
-            self.emission_model.shift_models()
-            for j,phase in enumerate(self.l_phases) :
-                #print("Phase : "+str(j)) 
-                self.emission_model.update(phase)
-                self.emission_model.run()
-                if self.save_file != None : 
-                    ZOMEXFM.save_data(self.save_file,j,i,self.emission_model.wl,self.emission_model.final_spectrum)
-                if j in l_phases_to_plot and i in l_orders_to_plot : 
-                    self.emission_model.plot_all_infos()
+    def run_simulation(self,model_files,chunk=20000,dtype="float64",phases_to_plot=[]) : 
+        """
+        Inputs : 
+            -> model_files : dictionary {area : file}, for example {NS:"NS.npy",DS:"DS.npy",HS:"HS.npy"}. Each file is a 2 columns spectrum (wl in nm, flux) on the SAME wavelength grid
+            for all the areas. .npy files load faster than text files.
+            -> chunk : number of wavelengths processed at a time (memory vs speed) ;
+            -> dtype : type of the spectra in the output file ("float32" halves its size) ;
+            -> phases_to_plot : indices of the phases to plot at the end (planet map + spectra).
+        Returns (wl, flux) if save_file is None, else None.
+        """
+        model = ZOMEXEmissionModel(self.grid,phi=0.0)
+        for area,path in model_files.items() : 
+            model.add_model(area,CreateSpectra.load(path))
+        print("Spectrum of "+str(model.wl.size)+" wavelengths, "+str(len(self.l_phases))+" phases")
+        if self.save_file is None : 
+            flux = model.run_chunked(self.l_phases,chunk=chunk)
+        else : 
+            ZOMEXFM.create_full(self.save_file,self.l_phases,model.wl,chunk=chunk,dtype=dtype)
+            with h5py.File(self.save_file,"a") as f : 
+                model.run_chunked(self.l_phases,chunk=chunk,out=f["full/flux"])
+        for j in phases_to_plot : 
+            if self.save_file is None : row = flux[j]
+            else : 
+                with h5py.File(self.save_file,"r") as f : row = f["full/flux"][j]
+            model.update(self.l_phases[j])
+            model.final_spectrum = np.asarray(row,dtype=float)
+            model.plot_all_infos()
+        if self.save_file is None : 
+            return model.wl,flux
+
 if __name__ == "__main__" : 
 
     grid = Grid(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
     t0 = time.time()
-    #import pickle
-    #with open("./data/WASP33.pkl",'rb') as specfile:
-    #    orders_spirou,wl_spirou,I_spirou,blaze_spirou,tellurics_spirou,T_obs_spirou,phase_spirou,\
-    #    window_spirou,berv_spirou,vstar_spirou,airmass_spirou,SN_spirou = pickle.load(specfile)
-    #phases = phase_spirou *2 * np.pi
-    #phases = np.linspace(phases[0],phases[-1],100)
-    #print(phases)
     phases = np.linspace(0,2*np.pi,100)
-    A = ZOMEXEmission(grid,phases,range(31,80,1),save_file="HD209_test.h5")
-    A.run_not_parallelized()
+    A = ZOMEXEmission(grid,phases,save_file="HD209_full.h5")
+    A.run_simulation({NS:"./models/HD_209_CO/NS_CO.npy",
+                      DS:"./models/HD_209_CO/DS_CO.npy",
+                      HS:"./models/HD_209_CO/HS_CO.npy"},chunk=20000,dtype="float64")
     print(time.time()-t0)
