@@ -20,7 +20,7 @@ class ZOMEXDS() :
         realist berv, noise, blaze data...
         2 - Loads a stellar spectra, from PHOENIX data for example.
         3 - Loads tellurics (absorption from water)
-        4 Then, for each observed order (range of wavelength), it reads ONLY the slice of the planet spectrum it needs in the .h5 file, and adds all the different effects : adding the star, performing the 
+        4 - Then, for each observed order (range of wavelength), it reads ONLY the slice of the planet spectrum it needs in the .h5 file, and adds all the different effects : adding the star, performing the 
         right shifts depending on the orbital parameters, then make normalizations, blaze,telluric,noise, broadening.
         5 - Finally it saves the whole simulated spectrum in a .pkl file, in the same format as the one needed in ATMOSPHERIX data processing pipeline (Klein et al. 2024)
 
@@ -173,7 +173,7 @@ class ZOMEXDS() :
             SN_order = 1./np.std(noise_order[:,mid-int(mid/4):mid+int(mid/4)],axis=1)
         return (data_order,wl_order,SN_order,np.tile(blaze_order,(self.n_obs,1)),(np.tile(self.tell_fin,(self.n_obs,1)).T**self.airmass).T)   
     
-    def run(self,l_orders="all",f_save = "zomex_simulated_data_test.pkl",plot=False) :
+    def run(self,l_orders="all",f_save = "HD209_CO_DS.pkl",plot=False) :
         """
         Inputs : 
             -> l_orders : "all" or a list of order numbers (for example [31,32]) ;
