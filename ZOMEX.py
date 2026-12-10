@@ -224,10 +224,12 @@ class ZOMEXEmissionModel() :
         if self.wl is None : 
             self.build_common_grid()
         phases = np.asarray(phases)
-        out=np.empty((len(phases),n_wl))
         W = self._velocity_weights(phases).reshape(len(phases),-1)   # (n_phases, n_areas*n_velocities)
         D = 1 + self.grid.velocity_grid/C
         n_wl = self.wl.size
+
+        out=np.empty((len(phases),n_wl))
+
         for a in tqdm(range(0,n_wl,chunk),desc="Computing spectrum") : 
             b = min(a+chunk,n_wl)
             wl_c = self.wl[a:b,None]/D[None,:]
@@ -286,9 +288,9 @@ class ZOMEXEmission() :
             model.add_model(area,CreateSpectra.load(path))
         model.build_common_grid(min_overlap=min_overlap,resolution=resolution)
         print("Spectrum of "+str(model.wl.size)+" wavelengths, "+str(len(self.l_phases))+" phases")
-        ZOMEXFM.save_multiphases_spectrum(self.save_file,self.l_phases,model.wl,metadata={},chunk=chunk,dtype=dtype)
-        with h5py.File(self.save_file,"a") as f : 
-            f["full"] = model.run_chunked(self.l_phases,chunk=chunk)
+        out = model.run_chunked(self.l_phases,chunk=chunk)
+        print("Saving...")
+        ZOMEXFM.save_multiphases_spectrum(self.save_file,self.l_phases,model.wl,out,metadata={},chunk=chunk,dtype=dtype)
 
 
 if __name__ == "__main__" : 
@@ -321,7 +323,8 @@ if __name__ == "__main__" :
                       DS:"./models/HD_209/DS_CO.npy",
                       HS:"./models/HD_209/HS_CO.npy"},chunk=20000,dtype="float64")
     print("Total time : "+str(time.time()-t0)+" s")
-    wl,flux = ZOMEXFM.load_slice("HD209_CO.h5",950,2500)
+    wl,flux = ZOMEXFM.load_spectrum("HD209_CO.h5",950,2500)
+    print(ZOMEXFM.load_metadata("HD209_CO.h5"))
     for j in (0,25,50,75):
         plt.plot(wl,flux[j],label="phase "+format(phases[j]/(2*np.pi),".2f"))
     plt.legend()
