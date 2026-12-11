@@ -123,7 +123,7 @@ class ZOMEXEmissionModel() :
         self.wl = None #The common wavelength grid of the calculation, built by build_common_grid() once all the models are loaded
 
 
-    def add_model(self,corr_area,data_model) : 
+    def add_model(self,corr_area,wl_model,flux_model) : 
         """
         Makes the link between an area of the planet (for example Day Side), and the corresponding model, created for example with petitRadtrans.
         Each model keeps ITS OWN wavelength grid : the models can have different ranges and different resolutions. The common grid on which the 
@@ -135,8 +135,8 @@ class ZOMEXEmissionModel() :
         key = str(corr_area)
         if key in self.interpolated : 
             raise ValueError("Area "+key+" already has a model.")
-        wl = np.asarray(data_model[:,0],dtype=float)
-        flux = np.asarray(data_model[:,1],dtype=float)
+        wl = np.asarray(wl_model,dtype=float)
+        flux = np.asarray(flux_model,dtype=float)
         if wl.size < 10 : 
             raise ValueError("Model of area "+key+" : only "+str(wl.size)+" points.")
         if not (np.all(np.isfinite(wl)) and np.all(np.isfinite(flux))) : 
@@ -285,7 +285,9 @@ class ZOMEXEmission() :
         """
         model = ZOMEXEmissionModel(self.grid)
         for area,path in model_files.items() : 
-            model.add_model(area,CreateSpectra.load(path))
+            wl,flux = ZOMEXFM.load_spectrum(path)
+            print(flux)
+            model.add_model(area,wl,flux)
         model.build_common_grid(min_overlap=min_overlap,resolution=resolution)
         print("Spectrum of "+str(model.wl.size)+" wavelengths, "+str(len(self.l_phases))+" phases")
         out = model.run_chunked(self.l_phases,chunk=chunk)
@@ -318,13 +320,13 @@ if __name__ == "__main__" :
     grid = GridHSM(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
     t0 = time.time()
     phases = np.linspace(0,2*np.pi,100)
-    A = ZOMEXEmission(grid,phases,save_file="HD209_CO.h5")
-    A.run_simulation({NS:"./models/HD_209/NS_CO.npy",
-                      DS:"./models/HD_209/DS_CO.npy",
-                      HS:"./models/HD_209/HS_CO.npy"},chunk=20000,dtype="float64")
+    A = ZOMEXEmission(grid,phases,save_file="HD189_CO.h5")
+    A.run_simulation({NS:"./models/HD189_CO_NS.h5",
+                      DS:"./models/HD189_CO_DS.h5",
+                      HS:"./models/HD189_CO_HS.h5"},chunk=20000,dtype="float64")
     print("Total time : "+str(time.time()-t0)+" s")
-    wl,flux = ZOMEXFM.load_spectrum("HD209_CO.h5",950,2500)
-    print(ZOMEXFM.load_metadata("HD209_CO.h5"))
+    wl,flux = ZOMEXFM.load_spectrum("HD189_CO.h5",950,2500)
+    print(ZOMEXFM.load_metadata("HD189_CO.h5"))
     for j in (0,25,50,75):
         plt.plot(wl,flux[j],label="phase "+format(phases[j]/(2*np.pi),".2f"))
     plt.legend()

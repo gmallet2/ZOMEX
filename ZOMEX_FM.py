@@ -40,7 +40,7 @@ class ZOMEXFM:
         with h5py.File(filename, "r") as f:
             return json.loads(f.attrs["metadata"])
     @classmethod
-    def load_spectrum(_, filename, wl_min, wl_max):
+    def load_spectrum(_, filename, wl_min=None, wl_max=None):
         """
         Reads, in a full-spectrum file, only the wavelengths in [wl_min, wl_max] (plus one point on each side), for ALL the phases.
         Returns wl (n,) and flux (n_phases, n) in float64.
@@ -49,18 +49,21 @@ class ZOMEXFM:
             if "flux" not in f:
                 raise KeyError("This file is not in the full-spectrum layout (no group 'full').")
             wl = f["wl"][:]
-            i0, i1 = np.searchsorted(wl, [wl_min, wl_max])
-            i0, i1 = max(i0 - 1, 0), min(i1 + 1, len(wl))
-            if i1 - i0 < 2:
-                raise ValueError(f"No model between {wl_min:.2f} and {wl_max:.2f} nm (the file covers {wl[0]:.2f}-{wl[-1]:.2f} nm).")
-            flux = f["flux"]
-            if flux.ndim == 1:
-                result = flux[i0:i1].astype(np.float64)
-            elif flux.ndim == 2:
-                result = flux[:, i0:i1].astype(np.float64)
-            else:
-                raise ValueError("Unsupported flux dimensions.")
-            return wl[i0:i1], result
+            if wl_min==None :
+                return wl,f["flux"][:]
+            else : 
+                i0, i1 = np.searchsorted(wl, [wl_min, wl_max])
+                i0, i1 = max(i0 - 1, 0), min(i1 + 1, len(wl))
+                if i1 - i0 < 2:
+                    raise ValueError(f"No model between {wl_min:.2f} and {wl_max:.2f} nm (the file covers {wl[0]:.2f}-{wl[-1]:.2f} nm).")
+                flux = f["flux"]
+                if flux.ndim == 1:
+                    result = flux[i0:i1].astype(np.float64)
+                elif flux.ndim == 2:
+                    result = flux[:, i0:i1].astype(np.float64)
+                else:
+                    raise ValueError("Unsupported flux dimensions.")
+                return wl[i0:i1], result
 
     @classmethod
     def load_phases(_,filename) : 
