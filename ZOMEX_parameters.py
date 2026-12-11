@@ -71,4 +71,7 @@ class Tools() :
         """
         step=np.log1p(1.0/resolution_grid)
         return gaussian_filter1d(flux,(sigma_kms/c0_kms)/step,axis=axis,mode="nearest", truncate=6.0)
-
+    @staticmethod
+    def display_metadata(d_metadata) : 
+        for key, value in d_metadata.items():
+            print(key +" : "+str(value))

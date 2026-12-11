@@ -1,138 +1,165 @@
-"""
-This file is inspired from the petit-model.py from ATMOSPHERIX/Multinest data reduction from Klein et al. 2024
-"""
 import numpy as np
-import sys 
+from matplotlib import pyplot as plt
 from petitRADTRANS.radtrans import Radtrans
-from petitRADTRANS import physical_constants as cst
 from petitRADTRANS.physics import temperature_profile_function_guillot_global
+from ZOMEX_FM import ZOMEXFM
 
 
-class Model(object):
-    def __init__(self,config_dict):
-        self.p_minbar = config_dict["p_minbar"]
-        self.p_maxbar= config_dict["p_maxbar"]
-        self.n_pressure=config_dict["n_pressure"]
-        self.P0=config_dict["P0_bar"]
-        self.radius=config_dict["radius_RJ"]*cst.r_jup_mean
-        self.Rs=config_dict["Rs_Rsun"]*6.9634e8
-        self.gravity=config_dict["gravity_SI"]
-        self.HHe_ratio=config_dict["HHe_ratio"]
+class Model:
+    def __init__(self, d_param):
+        """
+        Initialize the atmospheric model.
+        d_param keys:
+            p_min_log       : minimum log pressure [bar]
+            p_max_log       : maximum log pressure [bar]
+            n_pressures     : number of pressure layers
+            wl_boundaries   : wavelength boundaries [micron]
+            line_species    : opacity species
+            continuum       : continuum opacity contributors
+            opacity_mode    : 'lbl' or 'c-k'
+            gravity         : surface gravity [cm/s2]
+        """
+        self.d_param = d_param
+        self.pressures = np.logspace(self.d_param["p_min_log"],self.d_param["p_max_log"],self.d_param["n_pressures"])
+        self.n_layers = len(self.pressures)
+        self.gravity = self.d_param["gravity"]
+        self.atmosphere = Radtrans(line_species=d_param["line_species"],pressures=self.pressures,rayleigh_species=["H2", "He"],
+            gas_continuum_contributors=["H2-H2", "H2-He"],wavelength_boundaries=d_param["wl_boundaries"],line_opacity_mode="lbl")
 
-        self.lambdas = config_dict["lambdas"]
-        self.orderstot = config_dict["orderstot"]
+        self.temperature = None
+        self.mass_fractions = None
+        self.mean_molar_masses = None
 
+        self.wavelength = None
+        self.flux = None
+        self.meta={}
+    # ==========================================
+    # Temperature-pressure profile
+    # ==========================================
 
-        self.kappa_IR = config_dict["kappa_IR"]
-        self.gamma = config_dict["gamma"]
-        self.T_int = config_dict["T_int"]
-        self.num_transit= config_dict["num_transit"]
-        self.winds = config_dict["winds"]
-        self.atmospheres= []
-        self.pressures=np.logspace(self.p_minbar,self.p_maxbar,self.n_pressure)
+    def PT(self,pt="guillot",T_eq=2000.,T_int=300.,kappa_IR=0.01,gamma=0.4,temperature=None):
+        """
+        Calculate the temperature-pressure profile.
+        Parameters
+        ----------
+        pt : str 'guillot' or 'isothermal'
+        T_eq : float Equilibrium temperature [K]
+        T_int : float Intrinsic temperature [K]
+        kappa_IR : float Infrared mean opacity [cm2/g]
+        gamma : float Ratio between visible and infrared opacity
+        temperature : float Temperature for isothermal profile [K]
+        """
+        self.meta["pt"]=pt
+        # Convert pressure to bar
+        pressures_bar = self.atmosphere.pressures*1e-6
+        if pt == "guillot":
+            self.temperature = temperature_profile_function_guillot_global(
+                    pressures=pressures_bar,
+                    infrared_mean_opacity=kappa_IR,
+                    gamma=gamma,
+                    gravities=self.gravity,
+                    intrinsic_temperature=T_int,
+                    equilibrium_temperature=T_eq)
+            self.meta["kappa_IR"]=kappa_IR
+            self.meta["gamma"]=gamma
+            self.meta["t_int"]=T_int
+            self.meta["t_eq"]=T_eq
 
-        for i in self.orderstot: 
-            atmosphere = Radtrans(self.pressures,
-                                  line_species = ['1H2-16O'],
-                                  rayleigh_species = ['H2', 'He'],
-                                  gas_continuum_contributors=['H2-H2', 'H2-He'],
-                                  wavelength_boundaries=[self.lambdas[i][0]/1000.0*0.995,self.lambdas[i][1]/1000.0*1.005],
-                                  line_opacity_mode='lbl',
-                                  line_by_line_opacity_sampling=4,)
-            self.atmospheres.append(atmosphere)
+        elif pt == "isothermal":
+            if temperature is None: temperature = T_eq
+            self.temperature = np.ones(self.n_pressures) * temperature
+            self.meta["t_eq"]=temperature
 
-        self.abundances = {}
+        else: raise ValueError("PT must be 'guillot' or 'isothermal'")
 
+    def composition(self,abundances,mean_molar_mass=2.33):
+        """
+        Define atmospheric mass fractions.
 
-#### LRS if there is any need
-#        self.atmosphere_LRS = Radtrans(pressures=self.pressures,
-#                                       line_species=[ 'H2O', 'CO-NatAbund', 'CO2'],
-#                                       rayleigh_species=['H2', 'He'],
-#                                       gas_continuum_contributors=['H2-H2', 'H2-He'],
-#                                       wavelength_boundaries=[2.5, 5.5])
-#
+        Parameters
+        ----------
+        abundances : dict
+            Mass fractions of atmospheric species -> can be a scalar, then it'll have the same fraction at each layer, or it can be an array of size self.n_layers.
 
+        mean_molar_mass : float or array
+            Mean molecular mass in atomic mass units.
+        """
+        self.meta["mmr"]=self.mean_molar_masses
+        self.meta["abundances"]=abundances
+        if self.temperature is None:raise ValueError("Calculate PT profile before composition.")
+        self.mass_fractions = {}
+        for species, abundance in abundances.items():
+            if np.isscalar(abundance):
+                self.mass_fractions[species] = (np.ones(self.n_pressures) * abundance)
+            else:
+                abundance = np.asarray(abundance)
+                if len(abundance) != self.n_pressures: raise ValueError(f"{species}: abundance array has incorrect size")
+                self.mass_fractions[species] = abundance
 
+        if np.isscalar(mean_molar_mass):
+            self.mean_molar_masses = (np.ones(self.n_pressures) * mean_molar_mass)
+        else:
+            self.mean_molar_masses = np.asarray(mean_molar_mass)
 
+    def compute_emission_spectrum(self):
+        if self.temperature is None:
+            raise ValueError("PT profile not defined.")
+        if self.mass_fractions is None:
+            raise ValueError("Composition not defined.")
+        self.wavelength, self.flux, _ = (
+            self.atmosphere.calculate_flux(
+                temperatures=self.temperature,
+                mass_fractions=self.mass_fractions,
+                mean_molar_masses=self.mean_molar_masses,
+                reference_gravity=self.gravity,
+                return_contribution=False
+            )
+        )
+    def build_metadata(self,name=None,description=None) : 
+        if description!=None : 
+            self.meta["description"]=description
+        if name!=None :  self.meta["name"]=name
+        self.meta["p_min_log"] = self.d_param["p_min_log"]
+        self.meta["p_max_log"] = self.d_param["p_max_log"]
+        self.meta["n_layers"] = self.d_param["n_pressures"]
+        self.meta["gravity"] = self.d_param["gravity"]
+    def plot_PT(self):
+        plt.figure(figsize=(6, 7))
+        plt.plot(self.temperature,self.atmosphere.pressures * 1e-6)
+        plt.yscale("log")
+        plt.gca().invert_yaxis()
+        plt.xlabel("Temperature [K]")
+        plt.ylabel("Pressure [bar]")
+        plt.grid(alpha=0.3)
+        plt.tight_layout()
+        plt.show()
 
-    def compute_petit(self, para_dic): # creates an atmospheric model
+    def plot_spectrum(self):
+        plt.figure(figsize=(9, 5))
+        plt.plot(self.wavelength*1e7,self.flux)
+        plt.xlabel("Wavelength [nm]")
+        plt.ylabel("Flux")
+        plt.grid(alpha=0.3)
+        plt.tight_layout()
+        plt.show()
 
-        temperature = para_dic["T_eq"]*np.ones_like(self.pressures)
+    def save_spectrum(self, filename):
+        if self.flux is None:
+            raise ValueError("Calculate spectrum first.")
+        ZOMEXFM.save_spectrum(filename,self.wavelength*1e7,self.meta,self.flux)
 
-        # Guillot temperature profile 
-        
-        # temperatures = temperature_profile_function_guillot_global(
-        #     pressures=self.pressures,
-        #     infrared_mean_opacity=self.kappa_IR,
-        #     gamma=self.gamma,
-        #     gravities=self.gravity_SI*100,
-        #     intrinsic_temperature=self.T_int,
-        #     equilibrium_temperature=para_dic["T_eq"]
-        # )
-
-
-        Z= 10.0**para_dic["MMR_H2O"]
-
-        MMR_H2 = (1.0-Z)*(1-self.HHe_ratio)
-
-        MMR_He = self.HHe_ratio*(1.0-Z)
-
-
-        self.mass_fractions = {'H2':MMR_H2* np.ones_like(temperature),
-                               'He': MMR_He * np.ones_like(temperature),
-                               '1H2-16O': 10.0**para_dic["MMR_H2O"] * np.ones_like(temperature),
-                               '12C-16O': 10.0**para_dic["MMR_CO"] * np.ones_like(temperature),
-                               '12C-16O2': 10.0**para_dic["MMR_CO2"] * np.ones_like(temperature)}
-
-#### LRS if there is any need
-        # self.mass_fractions_LRS = {'H2':MMR_H2* np.ones_like(temperature),
-        #                        'He': MMR_He * np.ones_like(temperature),
-        #                        'H2O': 10.0**para_dic["MMR_H2O"] * np.ones_like(temperature),
-        #                        'CO-NatAbund': 10.0**para_dic["MMR_CO"] * np.ones_like(temperature),
-        #                        'CO2': 10.0**para_dic["MMR_CO2"] * np.ones_like(temperature)}
-
-
-
-
-
-
-        MMW = 1.0/(MMR_H2/2.0+MMR_He/4.0+10.0**para_dic["MMR_H2O"]/18.0)*np.ones_like(temperature)
-
-        wavelength_nm = []
-        radius_transm = []
-        #Calculate the radius order by order
-        for atmo in self.atmospheres:
-            wavelengths, transit_radii, _ = atmo.calculate_flux(temperatures=temperature,
-                                                                               mass_fractions=self.mass_fractions,
-                                                                               mean_molar_masses=MMW,
-                                                                               reference_gravity=self.gravity*100*para_dic["dg"],)
-
-            #save it in nm and meters
-            wavelength_nm.append(wavelengths*1.0e7)
-            radius_transm.append(transit_radii/100.0)
-
-        if self.winds:
-            self.superrot = 0.0
-            self.rot_speed = para_dic["vrot"]
-
-
-#### LRS if there is any need
-        # wavelengths_LRS, transit_radii_LRS, _ = self.atmosphere_LRS.calculate_transit_radii(
-        # temperatures=temperature,
-        # mass_fractions=self.mass_fractions_LRS,
-        # mean_molar_masses=MMW,
-        # reference_gravity=self.gravity*100*para_dic["dg"],
-        # planet_radius=self.radius,
-        # reference_pressure=self.P0)
-
-
-
-        # wavelength_LR_microns = wavelengths_LRS*1.e4
-        # radius_LR = transit_radii_LRS/100.0
-        # tdepth_LR = (radius_LR/self.Rs)**2*100.
-        
-        
-
-        return {
-            "wavelength_nm": wavelength_nm,
-            "radius_transm": radius_transm,}
+if __name__=="__main__" : 
+    d_param = {
+    "p_min_log": -6,
+    "p_max_log": 2,
+    "n_pressures": 100,
+    "wl_boundaries": [0.85, 2.6],
+    "line_species": ["12C-16O"],
+    "gravity": 10**3.5}
+    model = Model(d_param)
+    model.PT(pt="guillot",T_eq=2000.,T_int=300.,kappa_IR=0.01,gamma=0.4)
+    model.composition(abundances={"H2": 0.74,"He": 0.24,"12C-16O": 1e-3},mean_molar_mass=2.33)
+    model.compute_emission_spectrum()
+    model.save_spectrum("test.h5")
+    model.plot_PT()
+    model.plot_spectrum()

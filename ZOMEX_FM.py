@@ -7,7 +7,7 @@ Structure of the file :
 Group phase : array of the phases (radians)
 Group full : 
     Dataset "wl"   : wavelength (nm), strictly increasing, shape (n_wl,)
-    Dataset "flux" : spectra, shape (n_phases, n_wl), chunked so that a slice in wavelength is read quickly
+    Dataset "flux" : spectra, shape (n_phases, n_wl) or (n_wl), chunked so that a slice in wavelength is read quickly
     Attr "metadata" : a .json dump of all the metadata of the group.
 """
 class ZOMEXFM:

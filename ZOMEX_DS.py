@@ -6,7 +6,7 @@ from scipy.interpolate import PchipInterpolator,CubicSpline
 from astropy.io import fits
 from ZOMEX_FM import ZOMEXFM
 import pickle
-import h5py
+import json
 import matplotlib.pyplot as plt
 from ZOMEX_parameters import DataSimulationParameters as DS
 from ZOMEX_parameters import OrbitalParameters as OP
@@ -30,12 +30,9 @@ class ZOMEXDS() :
         self.f_planet = f_planet
         self.emission_or_transit = emission_or_transit
         self.orders = np.loadtxt(Directions.data_dir+f_orders,ndmin=2)  #SPIRou order wavelength
-        with h5py.File(self.f_planet, "r") as f:
-            if "full" not in f : 
-                raise KeyError("The planet file must be in the full-spectrum layout (group 'full'), see ZOMEXEmission.run_simulation.")
-            self.phases = f["phase"][:]/(np.pi*2) #from [0,2*pi] -> [0,1]
-            print("Planet file : "+str(f["full/wl"].shape[0])+" wavelengths, from "+str(f["full/wl"][0])+" to "+str(f["full/wl"][-1])+" nm, "+str(len(self.phases))+" phases")
-
+        self.phases = ZOMEXFM.load_phases(self.f_planet)
+        self.metadata = ZOMEXFM.load_metadata(self.f_planet)
+        Tools.display_metadata(self.metadata)
         self.n_obs = len(self.phases)
     def load_star(self,f_star_wl,f_star_data) :
         """
@@ -86,7 +83,7 @@ class ZOMEXDS() :
         UNITS HAVE TO BE IN erg.s-1.cm-2.cm-1, but it's normally done with ZOMEX-generated .h5 planet files.
         Returns wl (n,) and flux (n_phases,n). Raises a ValueError if the planet spectrum does not cover the range : no silent extrapolation.
         """
-        wl,flux = ZOMEXFM.load_slice(self.f_planet,wl_min,wl_max)
+        wl,flux = ZOMEXFM.load_spectrum(self.f_planet,wl_min,wl_max)
         if wl[0] > wl_min or wl[-1] < wl_max : 
             raise ValueError("planet spectrum covers "+str(round(wl[0],2))+"-"+str(round(wl[-1],2))+" nm, but "+str(round(wl_min,2))+"-"+str(round(wl_max,2))+" nm is needed (Doppler shifts included)")
         return wl,flux
@@ -213,6 +210,8 @@ class ZOMEXDS() :
         T_obs = OP.T0 + self.phases * OP.Porb
         savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,OP.V0+self.Vs,self.airmass,SN)
         with open(Directions.data_dir+f_save, 'wb') as specfile:
+            with open("meta.json","w") as f :  
+                json.dump(self.metadata,f)
             pickle.dump(savedata,specfile)
             print("END - "+str(len(orders_final))+" orders saved in "+Directions.data_dir+f_save)
 if __name__=="__main__" : 
