@@ -32,8 +32,8 @@ class ZOMEXDS() :
         self.orders = np.loadtxt(Directions.data_dir+f_orders,ndmin=2)  #SPIRou order wavelength
         self.phases = ZOMEXFM.load_phases(self.f_planet)
         self.metadata = ZOMEXFM.load_metadata(self.f_planet)
-        Tools.display_metadata(self.metadata)
         self.n_obs = len(self.phases)
+
     def load_star(self,f_star_wl,f_star_data) :
         """
         Load and interpolate star from files. We usually use PHOENIX spectras : 
@@ -170,7 +170,7 @@ class ZOMEXDS() :
             SN_order = 1./np.std(noise_order[:,mid-int(mid/4):mid+int(mid/4)],axis=1)
         return (data_order,wl_order,SN_order,np.tile(blaze_order,(self.n_obs,1)),(np.tile(self.tell_fin,(self.n_obs,1)).T**self.airmass).T)   
     
-    def run(self,l_orders="all",f_save = "HD209_CO_DS.pkl",plot=False) :
+    def run(self,l_orders="all",f_save = "HD189_CO_DS.pkl",plot=False) :
         """
         Inputs : 
             -> l_orders : "all" or a list of order numbers (for example [31,32]) ;
@@ -210,12 +210,12 @@ class ZOMEXDS() :
         T_obs = OP.T0 + self.phases * OP.Porb
         savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,OP.V0+self.Vs,self.airmass,SN)
         with open(Directions.data_dir+f_save, 'wb') as specfile:
-            with open("meta.json","w") as f :  
-                json.dump(self.metadata,f)
+            #with open("meta.json","w") as f :  
+            #    json.dump(self.metadata,f)
             pickle.dump(savedata,specfile)
             print("END - "+str(len(orders_final))+" orders saved in "+Directions.data_dir+f_save)
 if __name__=="__main__" : 
-    A = ZOMEXDS("orders_spirou.dat","HD209_CO.h5")
+    A = ZOMEXDS("orders_spirou.dat","./models/HD189_CO.h5")
     A.features("WASP33.pkl")
     A.load_star("WAVE_PHOENIX-ACES-AGSS-COND-2011.fits","lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits")
     A.load_tellurics("tellurics_ESO.txt")

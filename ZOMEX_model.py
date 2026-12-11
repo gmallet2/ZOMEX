@@ -29,13 +29,9 @@ class Model:
         self.temperature = None
         self.mass_fractions = None
         self.mean_molar_masses = None
-
         self.wavelength = None
         self.flux = None
         self.meta={}
-    # ==========================================
-    # Temperature-pressure profile
-    # ==========================================
 
     def PT(self,pt="guillot",T_eq=2000.,T_int=300.,kappa_IR=0.01,gamma=0.4,temperature=None):
         """
@@ -125,6 +121,7 @@ class Model:
         self.meta["gravity"] = self.d_param["gravity"]
         self.meta["flux_unit"] = "erg.s-1.cm-2.cm-1"
         self.meta["wl_unit"] = "nm"
+
     def plot_PT(self):
         plt.figure(figsize=(6, 7))
         plt.plot(self.temperature,self.atmosphere.pressures * 1e-6)

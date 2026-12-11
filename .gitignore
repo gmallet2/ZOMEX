@@ -10,3 +10,4 @@ read_functions.py
 /models
 *.h5
 /data
+*.json

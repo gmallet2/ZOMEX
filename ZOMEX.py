@@ -77,7 +77,12 @@ class Grid() :
         """
         self.limb_darkening = 3/5*(self.mu+2/3)
         #self.limb_darkening=np.ones_like(self.mu)
-
+    def grid_meta(self) : 
+        """
+        Return a dictionnary of the metadata for the grid, used by ZomexEmission for global metadata. Has to be overrided by new method foor each kind of grid...
+        """
+        return {}
+    
     def plot_speeds(self) : 
         """Plot the speeds depending on the position on the planet"""
         _, ax = plt.subplots(figsize=(8, 8))
@@ -122,8 +127,8 @@ class ZOMEXEmissionModel() :
         self.models = [] #The name of the models corresponding to each model loaded.
         self.wl = None #The common wavelength grid of the calculation, built by build_common_grid() once all the models are loaded
 
-
-    def add_model(self,corr_area,wl_model,flux_model) : 
+        self.meta = {}
+    def add_model(self,corr_area,wl_model,flux_model,meta_model={}) : 
         """
         Makes the link between an area of the planet (for example Day Side), and the corresponding model, created for example with petitRadtrans.
         Each model keeps ITS OWN wavelength grid : the models can have different ranges and different resolutions. The common grid on which the 
@@ -133,6 +138,7 @@ class ZOMEXEmissionModel() :
             -> data_model : (np.array) : an array with 2 columns, the first one beeing the wavelengths (strictly increasing), the second one the data.
         """
         key = str(corr_area)
+        self.meta[key] = meta_model
         if key in self.interpolated : 
             raise ValueError("Area "+key+" already has a model.")
         wl = np.asarray(wl_model,dtype=float)
@@ -237,6 +243,14 @@ class ZOMEXEmissionModel() :
             S = np.concatenate([self.interpolated[k](np.clip(wl_c,*self.ranges[k])) for k in self.models],axis=1) # (n_c, n_areas*n_velocities)
             out[:,a:b] = W @ S.T
         return out
+    def manage_metadata(self,description=None,name=None) : 
+        """
+        Put self.meta in the right form
+
+        """
+        self.meta.update(self.grid.grid_meta())
+        self.meta["description"] = description
+        self.meta["name"] = name
 
     def plot_all_infos(self) : 
         _, axes = plt.subplots(1, 2, figsize=(12, 5))
@@ -286,13 +300,14 @@ class ZOMEXEmission() :
         model = ZOMEXEmissionModel(self.grid)
         for area,path in model_files.items() : 
             wl,flux = ZOMEXFM.load_spectrum(path)
-            print(flux)
-            model.add_model(area,wl,flux)
+            meta = ZOMEXFM.load_metadata(path)
+            model.add_model(area,wl,flux,meta)
         model.build_common_grid(min_overlap=min_overlap,resolution=resolution)
         print("Spectrum of "+str(model.wl.size)+" wavelengths, "+str(len(self.l_phases))+" phases")
         out = model.run_chunked(self.l_phases,chunk=chunk)
+        model.manage_metadata(description="ZOMEX simulation of CO HD189...",name="HD189_CO")
         print("Saving...")
-        ZOMEXFM.save_multiphases_spectrum(self.save_file,self.l_phases,model.wl,out,metadata={},chunk=chunk,dtype=dtype)
+        ZOMEXFM.save_multiphases_spectrum(self.save_file,self.l_phases,model.wl,out,metadata=model.meta,chunk=chunk,dtype=dtype)
 
 
 if __name__ == "__main__" : 
@@ -316,18 +331,16 @@ if __name__ == "__main__" :
             areas = np.where(Z_hotspot,HS,DS)
             areas[Z_nightside] = NS
             return areas  
+        def grid_meta(self):
+            return {"alpha" : self.alpha, "delta" : self.delta,"v_rotation" : self.v_rotation}
+        
         #We can also override the compute_ld and velocities methods, if some area for example have additionnal velocities etc...
     grid = GridHSM(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
     t0 = time.time()
     phases = np.linspace(0,2*np.pi,100)
-    A = ZOMEXEmission(grid,phases,save_file="HD189_CO.h5")
+    A = ZOMEXEmission(grid,phases,save_file="./models/HD189_CO.h5")
     A.run_simulation({NS:"./models/HD189_CO_NS.h5",
                       DS:"./models/HD189_CO_DS.h5",
                       HS:"./models/HD189_CO_HS.h5"},chunk=20000,dtype="float64")
     print("Total time : "+str(time.time()-t0)+" s")
-    wl,flux = ZOMEXFM.load_spectrum("HD189_CO.h5",950,2500)
-    print(ZOMEXFM.load_metadata("HD189_CO.h5"))
-    for j in (0,25,50,75):
-        plt.plot(wl,flux[j],label="phase "+format(phases[j]/(2*np.pi),".2f"))
-    plt.legend()
-    plt.show()
+

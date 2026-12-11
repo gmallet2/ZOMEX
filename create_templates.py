@@ -10,7 +10,7 @@ Created on Fri Jul 16 14:07:36 2021
 import numpy as np
 import os
 import convolve_templates as conv
-
+from ZOMEX_FM import ZOMEXFM
 
 c0 = 299792458.0
 G = 6.67e-11
@@ -48,10 +48,14 @@ class Template() :
     def __init__(self,f_model,f_orders_spirou,type_template="emission"): 
         if type_template =="transmission":
             raise(ValueError,"Transmission not implemented ;")
-        self.wl,self.flux = np.load(f_model)
+        self.wl,self.flux = ZOMEXFM.load_spectrum(f_model)
+        print(self.flux.ndim)
+        if self.flux.ndim > 1 : raise(NotImplementedError,"Still not implemented...lots of work to do it :/")
+        self.metadat = ZOMEXFM.load_metadata(f_model)
         self.orders_spirou = np.loadtxt(f_orders_spirou)
 
     def _create_template_one_order(self,order,dir_out) : 
+        list_ord=np.arange(31,80)
         no=np.where(self.orders_spirou[:,0]==list_ord[order])[0][0]
         lmin = self.orders_spirou[no,1]
         lmax = self.orders_spirou[no,2]
