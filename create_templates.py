@@ -45,7 +45,7 @@ class Template() :
     """
     flux has to be in nanometer.
     """
-    def __init__(self,f_model,f_orders_spirou,type_template="emission"): 
+    def __init__(self,f_model,f_orders_spirou,outdir,type_template="emission"): 
         if type_template =="transmission":
             raise(ValueError,"Transmission not implemented ;")
         self.wl,self.flux = ZOMEXFM.load_spectrum(f_model)
@@ -53,7 +53,7 @@ class Template() :
         if self.flux.ndim > 1 : raise(NotImplementedError,"Still not implemented...lots of work to do it :/")
         self.metadat = ZOMEXFM.load_metadata(f_model)
         self.orders_spirou = np.loadtxt(f_orders_spirou)
-
+        self.out_dir= outdir
     def _create_template_one_order(self,order,dir_out) : 
         list_ord=np.arange(31,80)
         no=np.where(self.orders_spirou[:,0]==list_ord[order])[0][0]
@@ -85,14 +85,14 @@ class Template() :
                 win = np.percentile(strided_app(out[1],nf,1),0.5, axis=-1)
             except:
                 print ("Removed order : ",list_ord[no])
-                continue
+                return
             out_final[0]  =out[0][int((nf-1)/2):-int((nf-1)/2)]
             if type_templ == "transmission":
                 out_final[1] = win - out[1][int((nf-1)/2):-int((nf-1)/2)]
             else:
                 out_final[1] = out[1][int((nf-1)/2):-int((nf-1)/2)]-win
             
-            np.savetxt(dire_resphase+"/"+"template"+str(list_ord[i])+".txt",out_final.T)
+            np.savetxt(self.out_dir+"template"+str(list_ord[order])+".txt",out_final.T)
 
         else:
             out_final = np.zeros((2,len(out[1])))
@@ -100,7 +100,7 @@ class Template() :
             out_final[0]  =out[0]
             out_final[1] = out[1]
             
-            np.savetxt(dire_resphase+"template"+str(list_ord[i])+".txt",out_final.T)
+            np.savetxt(self.out_dir+"template"+str(list_ord[order])+".txt",out_final.T)
 
 
     def create_template(self,dir_out,norm=True,broadening=True) :
