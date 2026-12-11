@@ -67,7 +67,7 @@ class Model:
 
         elif pt == "isothermal":
             if temperature is None: temperature = T_eq
-            self.temperature = np.ones(self.n_pressures) * temperature
+            self.temperature = np.ones(self.n_layers) * temperature
             self.meta["t_eq"]=temperature
 
         else: raise ValueError("PT must be 'guillot' or 'isothermal'")
@@ -90,14 +90,14 @@ class Model:
         self.mass_fractions = {}
         for species, abundance in abundances.items():
             if np.isscalar(abundance):
-                self.mass_fractions[species] = (np.ones(self.n_pressures) * abundance)
+                self.mass_fractions[species] = (np.ones(self.n_layers) * abundance)
             else:
                 abundance = np.asarray(abundance)
-                if len(abundance) != self.n_pressures: raise ValueError(f"{species}: abundance array has incorrect size")
+                if len(abundance) != self.n_layers: raise ValueError(f"{species}: abundance array has incorrect size")
                 self.mass_fractions[species] = abundance
 
         if np.isscalar(mean_molar_mass):
-            self.mean_molar_masses = (np.ones(self.n_pressures) * mean_molar_mass)
+            self.mean_molar_masses = (np.ones(self.n_layers) * mean_molar_mass)
         else:
             self.mean_molar_masses = np.asarray(mean_molar_mass)
 
@@ -123,6 +123,8 @@ class Model:
         self.meta["p_max_log"] = self.d_param["p_max_log"]
         self.meta["n_layers"] = self.d_param["n_pressures"]
         self.meta["gravity"] = self.d_param["gravity"]
+        self.meta["flux_unit"] = "erg.s-1.cm-2.cm-1"
+        self.meta["wl_unit"] = "nm"
     def plot_PT(self):
         plt.figure(figsize=(6, 7))
         plt.plot(self.temperature,self.atmosphere.pressures * 1e-6)
@@ -143,7 +145,8 @@ class Model:
         plt.tight_layout()
         plt.show()
 
-    def save_spectrum(self, filename):
+    def save_spectrum(self, filename,description=None,name=None):
+        self.build_metadata(description=description,name=name)
         if self.flux is None:
             raise ValueError("Calculate spectrum first.")
         ZOMEXFM.save_spectrum(filename,self.wavelength*1e7,self.meta,self.flux)
