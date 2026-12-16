@@ -250,25 +250,6 @@ class ZOMEXEmissionModel() :
         self.meta["description"] = description
         self.meta["name"] = name
 
-    def plot_all_infos(self) : 
-        _, axes = plt.subplots(1, 2, figsize=(12, 5))
-        for i in self.models : 
-            axes[0].plot(self.wl,self.interpolated[str(i)](self.wl))
-            axes[0].plot(self.wl,self.interpolated[str(i)](self.wl))
-            axes[0].plot(self.wl,self.interpolated[str(i)](self.wl))
-
-        axes[0].plot(self.wl,self.final_spectrum)
-        axes[0].legend(self.models)
-        axes[0].set_title("Spectra")
-        axes[0].set_xlabel("Wavelength (nanometer)")
-        axes[0].set_ylabel("Flux ($erg.s^{-1}.cm^{-2}.cm^{-1}$)")
-        axes[0].grid()
-        axes[1].scatter(self.grid.cart_coords[:,1],self.grid.cart_coords[:,2],c = self.grid.classify_points(self.phi),s=4)
-        PlotPlanet.plot_planet(axes[1],self.phi)
-        axes[1].set_title("Planet at phase : "+str(self.phi))
-        axes[1].grid()
-        plt.tight_layout()
-        plt.show()
 
 class ZOMEXEmission() : 
     """

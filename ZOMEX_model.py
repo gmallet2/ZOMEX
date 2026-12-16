@@ -4,6 +4,7 @@ from petitRADTRANS.radtrans import Radtrans
 from petitRADTRANS.physics import temperature_profile_function_guillot_global
 from ZOMEX_FM import ZOMEXFM
 
+G = 6.67430e-11
 
 class Model:
     def __init__(self, d_param):
@@ -149,13 +150,20 @@ class Model:
         ZOMEXFM.save_spectrum(filename,self.wavelength*1e7,self.meta,self.flux)
 
 if __name__=="__main__" : 
+    M_jup = 1.89813e27
+    R_jup = 7.1492e7
+    M_p = 2.1 * M_jup
+    R_p = 1.68 * R_jup
+    g = G*M_p/R_p**2
+    log_g = np.log10(g*100)  # conversion m/s² vers cm/s²
+
     d_param = {
     "p_min_log": -6,
     "p_max_log": 2,
     "n_pressures": 100,
     "wl_boundaries": [0.85, 2.6],
     "line_species": ["12C-16O"],
-    "gravity": 10**3.5}
+    "gravity": 10**log_g}
     model = Model(d_param)
     model.PT(pt="guillot",T_eq=2000.,T_int=300.,kappa_IR=0.01,gamma=0.4)
     model.composition(abundances={"H2": 0.74,"He": 0.24,"12C-16O": 1e-3},mean_molar_mass=2.33)

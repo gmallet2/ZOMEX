@@ -1,24 +1,5 @@
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
-class Directions() : 
-    data_dir = "./data/"
-    file_star_spec = "lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits"
-    file_star_wl = "WAVE_PHOENIX-ACES-AGSS-COND-2011.fits"
-    file_planet = "HD189_SPIRou.pkl"
-    tellurics_file = "tellurics_ESO.txt"
-    orders_file = "orders_spirou.dat"
-
-    save_file = "test.pkl"
-
-class OrbitalParameters() : 
-    T0       =  2456107.85507       #Mid-transit time [BJD]
-    Porb     = 1.809886                    #Orbital period [d]
-    Rp       = 127937.13 #Planet radius  [km]
-    Rs       = 1316082.6  #Stellar radius [km] 
-    Ks        = 0.12    # RV semi-amplitude of the star orbital motion due to planet [km/s]
-    Kp        = 130.4  # RV semi-aplitude of the planet
-    V_inj     = 0.0   # injected Doppler shift of the model
-    V0        = -1.08   #Stellar systemic velocity [km/s]
 
 class DataSimulationParameters() : 
     ############ Spectral resolution parameters #######
@@ -71,7 +52,3 @@ class Tools() :
         """
         step=np.log1p(1.0/resolution_grid)
         return gaussian_filter1d(flux,(sigma_kms/c0_kms)/step,axis=axis,mode="nearest", truncate=6.0)
-    @staticmethod
-    def display_metadata(d_metadata) : 
-        for key, value in d_metadata.items():
-            print(key +" : "+str(value))

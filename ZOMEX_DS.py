@@ -9,8 +9,10 @@ import pickle
 import json
 import matplotlib.pyplot as plt
 from ZOMEX_parameters import DataSimulationParameters as DS
-from ZOMEX_parameters import Tools,Directions
+from ZOMEX_parameters import Tools
 DATA_DIR="D:/IRAP/Doctorat/data/"
+
+
 class ZOMEXDS() : 
     """
     This is the Data Simulator for ZOMEX. It uses a ZOMEX-genereted planet (saved in a .h5 file, FULL-SPECTRUM layout : see ZOMEXFM), and simulates observed data, with a spectrometer,
@@ -178,11 +180,11 @@ class ZOMEXDS() :
             SN_order = 1./np.std(noise_order[:,mid-int(mid/4):mid+int(mid/4)],axis=1)
         return (data_order,wl_order,SN_order,np.tile(blaze_order,(self.n_obs,1)),(np.tile(self.tell_fin,(self.n_obs,1)).T**self.airmass).T)   
     
-    def run(self,l_orders="all",f_save = "HD189_CO_DS.pkl",plot=False) :
+    def run(self,l_orders="all",f_save = "zomex_simulated.pkl",plot=False) :
         """
         Inputs : 
             -> l_orders : "all" or a list of order numbers (for example [31,32]) ;
-            -> f_save : name of the output .pkl file (in Directions.data_dir) ;
+            -> f_save : name of the output .pkl file ;
             -> plot : plot the first spectrum of each order at the end ;
         The orders which are not in the features file or not covered by the planet spectrum are skipped.
         """
@@ -217,14 +219,14 @@ class ZOMEXDS() :
 
         T_obs = self.params_planet["T_0"] + self.phases * self.params_planet["P_orb"]
         savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,self.params_planet["V_sys"]+self.Vs,self.airmass,SN)
-        with open(Directions.data_dir+f_save, 'wb') as specfile:
+        with open(f_save, 'wb') as specfile:
             #with open("meta.json","w") as f :  
             #    json.dump(self.metadata,f)
             pickle.dump(savedata,specfile)
-            print("END - "+str(len(orders_final))+" orders saved in "+Directions.data_dir+f_save)
+            print("END - "+str(len(orders_final))+" orders saved in "+f_save)
 if __name__=="__main__" : 
     A = ZOMEXDS(DATA_DIR+"spirou/orders_spirou.dat",DATA_DIR+"models/HD189/HD189_CO.h5",DATA_DIR+"WASP33/params.json")
     A.features(DATA_DIR+"spirou/WASP33.pkl")
     A.load_star(DATA_DIR+"models/star_models/WAVE_PHOENIX-ACES-AGSS-COND-2011.fits",DATA_DIR+"models/star_models/lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits")
     A.load_tellurics(DATA_DIR+"spirou/tellurics_ESO.txt")
-    A.run(l_orders="all")
+    A.run(l_orders="all",f_save="try.pkl")
