@@ -25,7 +25,7 @@ class Model:
         self.n_layers = len(self.pressures)
         self.gravity = self.d_param["gravity"]
         self.atmosphere = Radtrans(line_species=d_param["line_species"],pressures=self.pressures,rayleigh_species=["H2", "He"],
-            gas_continuum_contributors=["H2-H2", "H2-He"],wavelength_boundaries=d_param["wl_boundaries"],line_opacity_mode="lbl")
+            gas_continuum_contributors=["H2-H2", "H2-He"],wavelength_boundaries=d_param["wl_boundaries"],line_opacity_mode="lbl",line_by_line_opacity_sampling=4)
 
         self.temperature = None
         self.mass_fractions = None
