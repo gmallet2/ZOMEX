@@ -6,11 +6,11 @@ from scipy.interpolate import PchipInterpolator,CubicSpline
 from astropy.io import fits
 from ZOMEX_FM import ZOMEXFM
 import pickle
+import json
 import matplotlib.pyplot as plt
 from ZOMEX_parameters import DataSimulationParameters as DS
-from ZOMEX_parameters import OrbitalParameters as OP
 from ZOMEX_parameters import Tools,Directions
-    
+DATA_DIR="D:/IRAP/Doctorat/data/"
 class ZOMEXDS() : 
     """
     This is the Data Simulator for ZOMEX. It uses a ZOMEX-genereted planet (saved in a .h5 file, FULL-SPECTRUM layout : see ZOMEXFM), and simulates observed data, with a spectrometer,
@@ -25,11 +25,20 @@ class ZOMEXDS() :
 
     The orders which are not covered by the planet spectrum (or absent from the features file) are skipped, with a message.
     """
-    def __init__(self,f_orders,f_planet,emission_or_transit = "emission"):
+    def __init__(self,f_orders,f_planet,f_params_planet,emission_or_transit = "emission"):
         self.f_planet = f_planet
         self.emission_or_transit = emission_or_transit
-        self.orders = np.loadtxt(Directions.data_dir+f_orders,ndmin=2)  #SPIRou order wavelength
+        self.orders = np.loadtxt(f_orders,ndmin=2)  #SPIRou order wavelength
         self.phases = ZOMEXFM.load_phases(self.f_planet)
+        with open(f_params_planet,"r") as f : 
+            d_param =  json.load(f)
+            needed = ["V_sys", "R_p", "R_s","K_s","K_p","T_0","P_orb"]
+            if all(keys in d_param for keys in needed) :
+                self.params_planet=d_param
+            else:
+                missing = [key for key in needed if key not in d_param]
+                raise KeyError("Some keys are missing in the .json dictionnary for parameters of the system : "+str(missing))
+        print(self.params_planet)
         self.metadata = ZOMEXFM.load_metadata(self.f_planet)
         self.n_obs = len(self.phases)
 
@@ -38,14 +47,14 @@ class ZOMEXDS() :
         Load and interpolate star from files. We usually use PHOENIX spectras : 
         UNITS HAVE TO BE IN erg.s-1.cm-2.cm-1 ! For WL, standard PHOENIX wl are in angstrom.
         """ 
-        with fits.open(Directions.data_dir+f_star_data) as star_spec_read, fits.open(Directions.data_dir+f_star_wl) as star_wl_read : #stellar spectra and wavelength
+        with fits.open(f_star_data) as star_spec_read, fits.open(f_star_wl) as star_wl_read : #stellar spectra and wavelength
             self.star_interp = PchipInterpolator(np.array(star_wl_read[0].data), np.array(star_spec_read[0].data))
 
     def features(self,f_features,plot=False) : 
         """
         Load berv and co from a .pkl planet file of an other existing planet, and then adapt them to our phase !!! 
         """
-        with open(Directions.data_dir+f_features,'rb') as specfile:
+        with open(f_features,'rb') as specfile:
             self.orders_spirou,self.wl_spirou,I_spirou,self.blaze_spirou,tellurics_spirou,T_obs_spirou,phase_spirou,\
             window_spirou,berv_spirou,vstar_spirou,airmass_spirou,self.SN_spirou = pickle.load(specfile)
         ph_s = np.unwrap(np.asarray(phase_spirou)*2*np.pi)/(2*np.pi)
@@ -58,11 +67,11 @@ class ZOMEXDS() :
         self.berv    = np.interp(self.phases, ph_s_stretched, berv_s)
 
         #Planet induced RV
-        self.Vs = Tools.get_rvs(self.phases,OP.Ks)
-        self.Vc = OP.V0 + self.Vs - self.berv  #Geocentric-to-barycentric correction of the system (Vs -> V star) velocity
+        self.Vs = Tools.get_rvs(self.phases,self.params_planet["K_s"])
+        self.Vc = self.params_planet["V_sys"] + self.Vs - self.berv  #Geocentric-to-barycentric correction of the system (Vs -> V star) velocity
 
         #Compute planet RV
-        self.Vp = Tools.rvp(self.phases,OP.Kp,OP.V_inj)
+        self.Vp = Tools.rvp(self.phases,self.params_planet["K_p"],0.0)
 
         if plot : 
             plt.scatter(phase_spirou,airmass_spirou)
@@ -73,7 +82,7 @@ class ZOMEXDS() :
         """
         Load and interpolate tellurics from a file f_tellurics
         """
-        tellurics_tot = np.loadtxt(Directions.data_dir+f_tellurics)
+        tellurics_tot = np.loadtxt(f_tellurics)
         self.tellurics_interp = PchipInterpolator(tellurics_tot[:,0],  tellurics_tot[:,1])
 
     def _planet_slice(self,wl_min,wl_max) : 
@@ -103,7 +112,7 @@ class ZOMEXDS() :
         star_data = self.star_interp(wl*10*(1-self.Vc[phase]/DS.c0))#shifting star + 10 because star wl is in Angström
         planet_interp = PchipInterpolator(wl_pl,flux_pl[phase],extrapolate=False)#Interpolating planet (slice of this order only)
         pl = np.nan_to_num(planet_interp(wl*(1-(self.Vc[phase]+self.Vp[phase])/DS.c0))) #Shifing planet
-        flux = star_data +contrast_boost*(OP.Rp/OP.Rs)**2*pl#Adding planet to star
+        flux = star_data +contrast_boost*(self.params_planet["R_p"]/self.params_planet["R_s"])**2*pl#Adding planet to star
         flux/=np.max(flux)#Normalization
         if DS.consider_tellurics: flux = flux*self.tell_high**self.airmass[phase]#Adding tellurics
         return flux
@@ -206,16 +215,16 @@ class ZOMEXDS() :
             raise RuntimeError("No order could be simulated : check the wavelength range of the planet file.")
         window = np.ones_like(self.phases)
 
-        T_obs = OP.T0 + self.phases * OP.Porb
-        savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,OP.V0+self.Vs,self.airmass,SN)
+        T_obs = self.params_planet["T_0"] + self.phases * self.params_planet["P_orb"]
+        savedata = (orders_final,wl,data,blaze,tellurics,T_obs,self.phases,window,self.berv,self.params_planet["V_sys"]+self.Vs,self.airmass,SN)
         with open(Directions.data_dir+f_save, 'wb') as specfile:
             #with open("meta.json","w") as f :  
             #    json.dump(self.metadata,f)
             pickle.dump(savedata,specfile)
             print("END - "+str(len(orders_final))+" orders saved in "+Directions.data_dir+f_save)
 if __name__=="__main__" : 
-    A = ZOMEXDS("orders_spirou.dat","./models/HD189_CO.h5")
-    A.features("WASP33.pkl")
-    A.load_star("WAVE_PHOENIX-ACES-AGSS-COND-2011.fits","lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits")
-    A.load_tellurics("tellurics_ESO.txt")
+    A = ZOMEXDS(DATA_DIR+"spirou/orders_spirou.dat",DATA_DIR+"models/HD189/HD189_CO.h5",DATA_DIR+"WASP33/params.json")
+    A.features(DATA_DIR+"spirou/WASP33.pkl")
+    A.load_star(DATA_DIR+"models/star_models/WAVE_PHOENIX-ACES-AGSS-COND-2011.fits",DATA_DIR+"models/star_models/lte05000-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits")
+    A.load_tellurics(DATA_DIR+"spirou/tellurics_ESO.txt")
     A.run(l_orders="all")

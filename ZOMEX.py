@@ -8,7 +8,7 @@ from tqdm import tqdm
 from ZOMEX_FM import ZOMEXFM
 
 C = 299792.458  #km/s 
-
+DATA_DIR="D:/IRAP/Doctorat/data/"
 class Grid() : 
     """
     This class manages the grid of points on the planet surface, for the Hot Spot Model. Thoses points are such as they are equally separated when seen from the observer, so they will 
@@ -336,9 +336,9 @@ if __name__ == "__main__" :
     grid = GridHSM(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
     t0 = time.time()
     phases = np.linspace(0,2*np.pi,100)
-    A = ZOMEXEmission(grid,phases,save_file="./models/HD189_CO.h5")
-    A.run_simulation({NS:"./models/HD189_CO_NS.h5",
-                      DS:"./models/HD189_CO_DS.h5",
-                      HS:"./models/HD189_CO_HS.h5"},chunk=20000,dtype="float64")
+    A = ZOMEXEmission(grid,phases,save_file=DATA_DIR+"models/HD189/HD189_CO.h5")
+    A.run_simulation({NS:DATA_DIR+"models/HD189/HD189_CO_NS.h5",
+                      DS:DATA_DIR+"models/HD189/HD189_CO_DS.h5",
+                      HS:DATA_DIR+"models/HD189/HD189_CO_DS.h5"},chunk=20000,dtype="float64")
     print("Total time : "+str(time.time()-t0)+" s")
 
