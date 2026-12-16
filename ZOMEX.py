@@ -4,9 +4,7 @@ from ZOMEX_plot import PlotPlanet
 import time
 import warnings
 from scipy.interpolate import PchipInterpolator
-from ZOMEX_spec import CreateSpectra
 from tqdm import tqdm
-import h5py
 from ZOMEX_FM import ZOMEXFM
 
 C = 299792.458  #km/s 

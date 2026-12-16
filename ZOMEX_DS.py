@@ -6,7 +6,6 @@ from scipy.interpolate import PchipInterpolator,CubicSpline
 from astropy.io import fits
 from ZOMEX_FM import ZOMEXFM
 import pickle
-import json
 import matplotlib.pyplot as plt
 from ZOMEX_parameters import DataSimulationParameters as DS
 from ZOMEX_parameters import OrbitalParameters as OP
@@ -37,7 +36,7 @@ class ZOMEXDS() :
     def load_star(self,f_star_wl,f_star_data) :
         """
         Load and interpolate star from files. We usually use PHOENIX spectras : 
-        UNITS HAVE TO BE IN erg.s-1.cm-2.cm-1 !
+        UNITS HAVE TO BE IN erg.s-1.cm-2.cm-1 ! For WL, standard PHOENIX wl are in angstrom.
         """ 
         with fits.open(Directions.data_dir+f_star_data) as star_spec_read, fits.open(Directions.data_dir+f_star_wl) as star_wl_read : #stellar spectra and wavelength
             self.star_interp = PchipInterpolator(np.array(star_wl_read[0].data), np.array(star_spec_read[0].data))

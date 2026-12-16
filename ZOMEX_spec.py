@@ -8,12 +8,9 @@ class CreateSpectra() :
                         ............])
     """
     @classmethod
-    def load_from_txt(_,file) : #Load from classical .txt 2 columns arrays
-        return np.loadtxt(file)
-    @classmethod
     def load(_,file) :
         """
-        Loads a 2 columns spectrum (wl, flux), whatever the format : .npy (fast, recommended for big spectra) or text file.
+        Loads a 2 columns spectrum (wl, flux), whatever the format : .npy or text file.
         """
         if str(file).endswith(".npy") :
             return np.load(file)
