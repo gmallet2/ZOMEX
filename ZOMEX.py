@@ -9,6 +9,7 @@ from ZOMEX_FM import ZOMEXFM
 
 C = 299792.458  #km/s 
 DATA_DIR="D:/IRAP/Doctorat/data/"
+
 class Grid() : 
     """
     This class manages the grid of points on the planet surface, for the Hot Spot Model. Thoses points are such as they are equally separated when seen from the observer, so they will 
@@ -67,7 +68,13 @@ class Grid() :
         """
         theta = np.arccos(self.mu)
         self.radial_speeds = self.v_rotation *np.sin(theta) * np.cos(self.beta)
-
+        self.add_speeds()
+    def add_speeds(self) : 
+        """
+        To be overried if you want to compute additionnal speeds, by zone or by any methods, following the same idea as this function
+        """
+        speeds = np.zeros_like(self.radial_speeds)
+        self.radial_speeds+=speeds
     def _compute_limb_darkening(self) : 
         """
         Compute an array of limb darkening coefficients at each point, considering gray case -> maybe more realistic case to be implemented
