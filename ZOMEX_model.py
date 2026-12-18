@@ -3,28 +3,21 @@ from matplotlib import pyplot as plt
 from petitRADTRANS.radtrans import Radtrans
 from petitRADTRANS.physics import temperature_profile_function_guillot_global
 from ZOMEX_FM import ZOMEXFM
-
+import json
 G = 6.67430e-11
 M_JUP = 1.89813e27
 R_JUP_KMS = 69911
 R_SUN_KMS= 695700
 
-def calculate_gravity(M_p,R_p_m) : 
+def calculate_gravity(M_p,R_p) : 
     """
-    calculate gravity in cm and seconds
-    Inputs : 
-        -> M_p : mass of the planet (in kg)
-        -> R_p_m : radius of the planet (in meter)
+    calculate gravity in cm and seconds, from mass of the planet (in jupiter masses) and radius of the planet (in jupiter radius)
     """
-    return G*M_p/R_p_m**2 * 100
-def T_eq_from_T_star(T_star,a) : 
-    """
-    calculate temperature of equilibrium from temperature of the star (Kelvin), and distance to the star (unit : radius_of_star)
-    """
-    return T_star*np.sqrt(1/(2*a))
+    return G*(M_p*M_JUP)/(R_p*R_JUP_KMS*1000)**2 * 100
+
 
 class Model:
-    def __init__(self, d_param):
+    def __init__(self, d_param,f_planet_params):
         """
         Initialize the atmospheric model.
         d_param keys:
@@ -35,12 +28,18 @@ class Model:
             line_species    : opacity species
             continuum       : continuum opacity contributors
             opacity_mode    : 'lbl' or 'c-k'
-            gravity         : surface gravity [cm/s2]
         """
+        with open(f_planet_params,"r") as f : 
+            self.planet_params = json.load(f)
+            needed = ["R_p","T_s","M_p","a"]
+            if not all(keys in self.planet_params for keys in needed) :
+                missing = [key for key in needed if key not in self.planet_params]
+                raise KeyError("Some keys are missing in the .json dictionnary for parameters of the planet : "+str(missing))
+
         self.d_param = d_param
         self.pressures = np.logspace(self.d_param["p_min_log"],self.d_param["p_max_log"],self.d_param["n_pressures"])
         self.n_layers = len(self.pressures)
-        self.gravity = self.d_param["gravity"]
+        self.gravity = calculate_gravity(self.planet_params["M_p"],self.planet_params["R_p"])
         self.atmosphere = Radtrans(line_species=d_param["line_species"],pressures=self.pressures,rayleigh_species=["H2", "He"],
             gas_continuum_contributors=["H2-H2", "H2-He"],wavelength_boundaries=d_param["wl_boundaries"],line_opacity_mode="lbl",line_by_line_opacity_sampling=4)
 
@@ -51,6 +50,12 @@ class Model:
         self.flux = None
         self.meta={}
 
+    def T_eq_from_T_star(self) : 
+        """
+        calculate temperature of equilibrium from temperature of the star (Kelvin), and distance to the star (unit : radius_of_star)
+        """
+        return self.planet_params["T_s"]*np.sqrt(1/(2*self.planet_params["a"]))
+    
     def PT(self,pt="guillot",T_eq=2000.,T_int=300.,kappa_IR=0.01,gamma=0.4,temperature=None):
         """
         Calculate the temperature-pressure profile.
@@ -139,7 +144,7 @@ class Model:
         self.meta["gravity"] = self.d_param["gravity"]
         self.meta["flux_unit"] = "erg.s-1.cm-2.cm-1"
         self.meta["wl_unit"] = "nm"
-
+        self.meta
     def plot_PT(self):
         plt.figure(figsize=(6, 7))
         plt.plot(self.temperature,self.atmosphere.pressures * 1e-6)
@@ -172,10 +177,9 @@ if __name__=="__main__" :
     "p_max_log": 2,
     "n_pressures": 100,
     "wl_boundaries": [0.85, 2.6],
-    "line_species": ["12C-16O"],
-    "gravity": calculate_gravity(2.1*M_JUP,1.68*R_JUP_KMS*1000)}
-    model = Model(d_param)
-    model.PT(pt="guillot",T_eq=T_eq_from_T_star(7430,3.69),T_int=300.,kappa_IR=0.01,gamma=0.4)
+    "line_species": ["12C-16O"]}
+    model = Model(d_param,"D:/IRAP/Doctorat/data/WASP33/params.json")
+    model.PT(pt="guillot",T_eq=model.T_eq_from_T_star(),T_int=300.,kappa_IR=0.01,gamma=0.4)
     model.composition(abundances={"H2": 0.74,"He": 0.24,"12C-16O": 1e-3},mean_molar_mass=2.33)
     model.compute_emission_spectrum()
     model.save_spectrum("test.h5")

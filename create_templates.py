@@ -115,5 +115,5 @@ if __name__ == "__main__" :
     Rp       = 1.679*69911 #Planet radius  [km]
     Rs       = 1.509*695700  #Stellar radius [km] 
     #Example : templates of the day side of the planet, with the star of the simulation (Ts : adapt it !)
-    T = Template("D:/IRAP/Doctorat/data/WASP33/models/WASP33_CO_2.h5", "D:/IRAP/Doctorat/data/spirou/orders_spirou.dat", "D:/IRAP/Doctorat/data/WASP33/models/templates_WASP33_CO_2/", Ts=7430.,Rp=Rp,Rs=Rs)
+    T = Template("D:/IRAP/Doctorat/data/WASP33/models/WASP33_H2O.h5", "D:/IRAP/Doctorat/data/spirou/orders_spirou.dat", "D:/IRAP/Doctorat/data/WASP33/models/templates_WASP33_H2O/", Ts=7430.,Rp=Rp,Rs=Rs)
     T.create_template()
