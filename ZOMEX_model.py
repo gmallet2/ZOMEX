@@ -5,6 +5,23 @@ from petitRADTRANS.physics import temperature_profile_function_guillot_global
 from ZOMEX_FM import ZOMEXFM
 
 G = 6.67430e-11
+M_JUP = 1.89813e27
+R_JUP_KMS = 69911
+R_SUN_KMS= 695700
+
+def calculate_gravity(M_p,R_p_m) : 
+    """
+    calculate gravity in cm and seconds
+    Inputs : 
+        -> M_p : mass of the planet (in kg)
+        -> R_p_m : radius of the planet (in meter)
+    """
+    return G*M_p/R_p_m**2 * 100
+def T_eq_from_T_star(T_star,a) : 
+    """
+    calculate temperature of equilibrium from temperature of the star (Kelvin), and distance to the star (unit : radius_of_star)
+    """
+    return T_star*np.sqrt(1/(2*a))
 
 class Model:
     def __init__(self, d_param):
@@ -150,22 +167,15 @@ class Model:
         ZOMEXFM.save_spectrum(filename,self.wavelength*1e7,self.meta,self.flux)
 
 if __name__=="__main__" : 
-    M_jup = 1.89813e27
-    R_jup = 7.1492e7
-    M_p = 2.1 * M_jup
-    R_p = 1.68 * R_jup
-    g = G*M_p/R_p**2
-    log_g = np.log10(g*100)  # conversion m/s² vers cm/s²
-
     d_param = {
     "p_min_log": -6,
     "p_max_log": 2,
     "n_pressures": 100,
     "wl_boundaries": [0.85, 2.6],
     "line_species": ["12C-16O"],
-    "gravity": 10**log_g}
+    "gravity": calculate_gravity(2.1*M_JUP,1.68*R_JUP_KMS*1000)}
     model = Model(d_param)
-    model.PT(pt="guillot",T_eq=2000.,T_int=300.,kappa_IR=0.01,gamma=0.4)
+    model.PT(pt="guillot",T_eq=T_eq_from_T_star(7430,3.69),T_int=300.,kappa_IR=0.01,gamma=0.4)
     model.composition(abundances={"H2": 0.74,"He": 0.24,"12C-16O": 1e-3},mean_molar_mass=2.33)
     model.compute_emission_spectrum()
     model.save_spectrum("test.h5")

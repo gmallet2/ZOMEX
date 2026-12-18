@@ -13,8 +13,6 @@ from pathlib import Path
 from scipy.ndimage import rank_filter
 import convolve_templates as conv
 from ZOMEX_FM import ZOMEXFM
-from ZOMEX_parameters import OrbitalParameters as OP
-from ZOMEX_parameters import DataSimulationParameters as DS
 
 #cgs constants : the spectra of ZOMEX are in erg.s-1.cm-2.cm-1
 H_PLANCK = 6.62607015e-27
@@ -114,8 +112,8 @@ class Template() :
         print("Templates written in "+str(self.out_dir))
 
 if __name__ == "__main__" : 
-    Rp       = 127937.13 #Planet radius  [km]
-    Rs       = 1316082.6  #Stellar radius [km] 
+    Rp       = 1.679*69911 #Planet radius  [km]
+    Rs       = 1.509*695700  #Stellar radius [km] 
     #Example : templates of the day side of the planet, with the star of the simulation (Ts : adapt it !)
-    T = Template("./models/HD189_CO_DS.h5", "./data/orders_spirou.dat", "./templates_HD189_CO_DS/", Ts=6300.,Rp=Rp,Rs=Rs)
+    T = Template("D:/IRAP/Doctorat/data/WASP33/models/WASP33_CO_2.h5", "D:/IRAP/Doctorat/data/spirou/orders_spirou.dat", "D:/IRAP/Doctorat/data/WASP33/models/templates_WASP33_CO_2/", Ts=7430.,Rp=Rp,Rs=Rs)
     T.create_template()

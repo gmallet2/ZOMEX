@@ -114,7 +114,7 @@ class ZOMEXDS() :
         star_data = self.star_interp(wl*10*(1-self.Vc[phase]/DS.c0))#shifting star + 10 because star wl is in Angström
         planet_interp = PchipInterpolator(wl_pl,flux_pl[phase],extrapolate=False)#Interpolating planet (slice of this order only)
         pl = np.nan_to_num(planet_interp(wl*(1-(self.Vc[phase]+self.Vp[phase])/DS.c0))) #Shifing planet
-        flux = star_data +contrast_boost*(self.params_planet["R_p"]/self.params_planet["R_s"])**2*pl#Adding planet to star
+        flux = star_data +contrast_boost*(self.params_planet["R_p"]*69911/(self.params_planet["R_s"]*695700))**2*pl#Adding planet to star
         flux/=np.max(flux)#Normalization
         if DS.consider_tellurics: flux = flux*self.tell_high**self.airmass[phase]#Adding tellurics
         return flux
