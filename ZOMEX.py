@@ -322,11 +322,13 @@ if __name__ == "__main__" :
         
         #We can also override the compute_ld and velocities methods, if some area for example have additionnal velocities etc...
     grid = GridHSM(N_mu=100,alpha=np.radians(30),delta=np.radians(30),v_rotation=5)
+    grid.plot(np.radians(100))
     t0 = time.time()
     phases = np.linspace(0,2*np.pi,100)
-    A = ZOMEXEmission(grid,phases,save_file=DATA_DIR+"models/HD189/HD189_CO.h5")
-    A.run_simulation({NS:DATA_DIR+"models/HD189/HD189_CO_NS.h5",
-                      DS:DATA_DIR+"models/HD189/HD189_CO_DS.h5",
-                      HS:DATA_DIR+"models/HD189/HD189_CO_DS.h5"},chunk=20000,dtype="float64")
+    print(ZOMEXFM.load_metadata(DATA_DIR+"WASP33/models/WASP33_CO_2.h5"))
+    A = ZOMEXEmission(grid,phases,save_file=DATA_DIR+"WASP33/models/WASP33_HSM.h5")
+    A.run_simulation({NS:DATA_DIR+"WASP33/models/WASP33_CO.h5",
+                      DS:DATA_DIR+"WASP33/models/WASP33_CO.h5",
+                      HS:DATA_DIR+"WASP33/models/WASP33_CO.h5"},chunk=20000,dtype="float64")
     print("Total time : "+str(time.time()-t0)+" s")
 

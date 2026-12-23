@@ -13,7 +13,7 @@ from pathlib import Path
 from scipy.ndimage import rank_filter
 import convolve_templates as conv
 from ZOMEX_FM import ZOMEXFM
-
+import json
 #cgs constants : the spectra of ZOMEX are in erg.s-1.cm-2.cm-1
 H_PLANCK = 6.62607015e-27
 C_CGS = 2.99792458e10
@@ -62,13 +62,19 @@ class Template() :
         -> Rp, Rs : planet and star radii (any unit, only the ratio is used). By default, the ones of OrbitalParameters ;
         -> sigma_kms : standard deviation of the instrumental profile (km/s). By default, the one of DataSimulationParameters (so the templates and the simulated data match) ;
     """
-    def __init__(self, f_model, f_orders, out_dir, Ts=4000, Rp=None, Rs=None, resolution=115000, type_template="emission") :
+    def __init__(self, f_model, f_orders, out_dir, f_params_planet,Ts=4000, Rp=None, Rs=None, resolution=115000, type_template="emission") :
         if type_template != "emission" :
             raise NotImplementedError("Only the emission templates are implemented.")
         self.f_model = Path(f_model)
         self.wl, self.flux = ZOMEXFM.load_spectrum(f_model)
         self.meta=ZOMEXFM.load_metadata(f_model)
         print(self.meta)
+        with open(f_params_planet,"r") as f : 
+            self.params_planet = json.load(f)
+            needed = ["R_p","T_s","M_p","a"]
+            if not all(keys in self.planet_params for keys in needed) :
+                missing = [key for key in needed if key not in self.planet_params]
+                raise KeyError("Some keys are missing in the .json dictionnary for parameters of the planet : "+str(missing))
         if self.flux.ndim != 1 :
             raise NotImplementedError("The model must be the spectrum of ONE area (1D flux), not a multi-phase spectrum.")
         try : 
@@ -115,5 +121,7 @@ if __name__ == "__main__" :
     Rp       = 1.679*69911 #Planet radius  [km]
     Rs       = 1.509*695700  #Stellar radius [km] 
     #Example : templates of the day side of the planet, with the star of the simulation (Ts : adapt it !)
-    T = Template("D:/IRAP/Doctorat/data/WASP33/models/WASP33_H2O.h5", "D:/IRAP/Doctorat/data/spirou/orders_spirou.dat", "D:/IRAP/Doctorat/data/WASP33/models/templates_WASP33_H2O/", Ts=7430.,Rp=Rp,Rs=Rs)
+    T = Template("D:/IRAP/Doctorat/data/WASP33/models/WASP33_H2O.h5", 
+                 "D:/IRAP/Doctorat/data/spirou/orders_spirou.dat", 
+                 "D:/IRAP/Doctorat/data/WASP33/models/templates_WASP33_H2O/", Ts=7430.,Rp=Rp,Rs=Rs)
     T.create_template()
