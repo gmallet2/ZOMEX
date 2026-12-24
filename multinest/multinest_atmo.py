@@ -117,8 +117,8 @@ def prior(cube, ndim, nparams):
 def loglike(cube, ndim, nparams):
     Kp, Vsys,H2O,T_eq = cube[0], cube[1], cube[2],cube[3]
     param_dic = dict(Kp=Kp, Vsys=Vsys,MMR_H2O=H2O,T_eq=T_eq)
-    model_dic = theor_spectra.return_reduced_model(param_dic)
-    data,model,std,number = interpmod.prepare_to_likelihood(config,model_dic,data_dic,param_dic)
+    wl,flux,orders = theor_spectra.return_reduced_model(param_dic)
+    data,model,std,number = interpmod.prepare_to_likelihood(config,wl,flux,orders,data_dic,param_dic)
     loglikelihood_HR = like_HR.calc_likelihood_HR(data,model,std,number,args.like)
 
     return loglikelihood_HR

@@ -227,11 +227,14 @@ class Model:
             -> orders : list of order numbers (default : all the orders of the file).
         """
         if self.mode_template:  
+            wl,flux=[],[]
             for order in self.orders :
                 wl_order,flux_order = self._broaden(self.fluxs[order], self.wls[order], broadening, norm,nf, margin, vrot_kms)
+                wl.append(wl_order)
+                flux.append(flux_order)
         else : 
             wl,flux = self._broaden(self.flux,self.wl,broadening,norm,nf,margin,vrot_kms)
-
+        return wl,flux,self.orders #list of wl arrays for each order, of flux for each order, of orders numbers.
 
 class TemplateModel(Model) : 
     def __init__(self, d_param,d_planet_params,f_orders_spirou,l_orders="all"):

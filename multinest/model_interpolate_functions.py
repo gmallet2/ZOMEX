@@ -2,11 +2,6 @@ import numpy as np
 import sys
 from scipy import interpolate
 
-#import matplotlib.pyplot as plt
-#import matplotlib
-
-
-
 class Model_2D:
     
     """
