@@ -19,7 +19,7 @@ import numpy as np
 import petit_model as model
 import read_data as read_d
 import model_interpolate as interpmod
-import likelihood_multinest as like_HR
+import calculate_likelihood as like_HR
 import likelihood_LR as like_LR
 from priors import Priors
 
@@ -109,27 +109,19 @@ theor_spectra = model.Model(config)
 
 pri=Priors()
 def prior(cube, ndim, nparams):
-    cube[0] = pri.UniformPrior(cube[0], 50., 200.)           # uniform Kp 0:300
-    cube[1] =  pri.UniformPrior(cube[1], 0.,20.)           # un
-    cube[2] =  pri.UniformPrior(cube[2], -8., -1.0)           # un
-    cube[3] =  pri.UniformPrior(cube[3], 100.,3000.)            # un
+    cube[0] = pri.UniformPrior(cube[0], 50., 200.)# uniform Kp 0:300
+    cube[1] =  pri.UniformPrior(cube[1], 0.,20.)  # un
+    cube[2] =  pri.UniformPrior(cube[2], -8., -1.0)  # un
+    cube[3] =  pri.UniformPrior(cube[3], 100.,3000.)  # un
 
 def loglike(cube, ndim, nparams):
     Kp, Vsys,H2O,T_eq = cube[0], cube[1], cube[2],cube[3]
     param_dic = dict(Kp=Kp, Vsys=Vsys,MMR_H2O=H2O,T_eq=T_eq)
-
     model_dic = theor_spectra.return_reduced_model(param_dic)
+    data,model,std,number = interpmod.prepare_to_likelihood(config,model_dic,data_dic,param_dic)
+    loglikelihood_HR = like_HR.calc_likelihood_HR(data,model,std,number,args.like)
 
-    model_interpolated_dic = interpmod.prepare_to_likelihood(config,model_dic,data_dic,param_dic)
-    
-    
-    loglikelihood_HR = like_HR.calc_likelihood_HR( model_interpolated_dic, args.like)
-
-    #### LRS if there is any need
-#    loglikelihood_LR = like_LR.return_like_LR( model_dic, data_dic)
-
-
-    return loglikelihood_HR#+loglikelihood_LR
+    return loglikelihood_HR
 
 
 pymultinest.run(loglike, prior, n_params,outputfiles_basename = 
@@ -137,18 +129,3 @@ pymultinest.run(loglike, prior, n_params,outputfiles_basename =
                 resume = False, verbose = True,
                 n_live_points=400,
                 n_iter_before_update=1)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

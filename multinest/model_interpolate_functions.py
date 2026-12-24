@@ -1,10 +1,5 @@
 import numpy as np
-from numpy import ma
-
 import sys
-import os
-import time
-
 from scipy import interpolate
 
 #import matplotlib.pyplot as plt
@@ -122,16 +117,10 @@ class total_model:
 
         num_spectra = len(self.window)
         
-        data_ret = []
         model_tot = []  ### Init binned sequence of spectra
-        std_ret  = []
-        c0      = 29979245800.0e-5
-        #for i in range(len(self.orders)):
-            #print(self.models[i].nord)
-
+        c0      = 29979245800.0e-5 #km.s-1
         
         for i in range(len(self.orders)):
-#            print(self.orders[i],np.shape(self.proj[i]))
             mask = []
             V_data =  self.V[i]
             #total shape of the model

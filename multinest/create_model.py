@@ -1,3 +1,9 @@
+"""
+Author : Grégoire Mallet
+Creation : 22/12/2026
+Code for creating models of exoplanet (emission or transmission), options to make broadening, adding winds etc...
+Used for simple creation of exoplanets, and for templates for correlation and multinest (see ATMOSPHERIX pipeline : Klein et al. 2024)
+"""
 import numpy as np
 from petitRADTRANS.radtrans import Radtrans
 from petitRADTRANS.physics import temperature_profile_function_guillot_global

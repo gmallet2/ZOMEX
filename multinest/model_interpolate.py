@@ -12,11 +12,10 @@ import model_interpolate_functions as modfunc
 
 
 def prepare_to_likelihood(config,model,data,param):
-
-    
+    models = model["models"]#List of the models for each order
     
     mod_2D = []
-    for mod in model["models"]:
+    for mod in models:
         mod_dic = dict(nord=mod.ord,wavelength=mod.Wm,absorption=mod.Rp)
         mod_2D_order = modfunc.Model_2D(mod_dic)
         mod_2D_order.create_interp()
@@ -62,9 +61,4 @@ def prepare_to_likelihood(config,model,data,param):
         final_data = final_data+indiv_data
         final_std = final_std+indiv_std# same here for the data    
         final_number.append(number)
-    return {
-			"data": final_data,
-            "model": final_model,
-            "std" : final_std,
-            "number" : final_number
-        }
+    return final_data,final_model,final_std,final_number

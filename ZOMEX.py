@@ -113,12 +113,7 @@ class ZOMEXEmissionModel() :
     This class manages to build emission spectrum for the very light and optimized Hot Spot Model. It can, more generally, be adapted for any model 
     with well delimited areas (see the Grid class on how to add new areas) : that's why it's called ZOMEX : ZOnal Modelization of EXoplanets ;
     Inputs : 
-        -> N_mu : the number of quadrature frames ; The number of points is ~2 * N_mu^2, so choose it wisely
-        -> alpha : the angle of the Hot Spot, in radians
-        -> delta : the angle between the Hot Spot and the substellar point, in radians ;
-        -> phi : the phase of the planet, in radians : 0° is when the observer sees only the night side ;
-        -> v_rotation : the speed of rotation of the planet (km.s-1)
-        -> the resolution in speed. Typically, it has to be spaller than the resolution of the spectrum (with SPIRou data, a spectrum has pixel of 2 km.s-1, so v_res = 0.1 is quite safe)
+        -> grid (Grid) : The grid for the geometry of the planet ;
     The total time of calculation is N ~ N_mu**2 * 1/v_res (*n_phases if more than one phase obviously)
     """
     def __init__(self,grid : Grid):
