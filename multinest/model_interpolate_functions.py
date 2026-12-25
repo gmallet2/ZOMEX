@@ -2,6 +2,7 @@ import numpy as np
 import sys
 from scipy import interpolate
 
+
 class Model_2D:
     
     """
@@ -120,7 +121,7 @@ class total_model:
             V_data =  self.V[i]
             #total shape of the model
             model_ret = np.zeros((num_spectra,len(V_data)))
-            for n in range(num_spectra):
+            for n in range(num_spectra): #For each spectrum (i.e. for each phase)
                 if (self.window[n] > 0.2):
                     mask.append(n)
                     I_tmp= np.zeros(len(V_data))
@@ -160,7 +161,6 @@ class total_model:
                 pass
             mask = np.array(mask)
             model_tot = model_tot+(model_ret[mask].tolist())
-        # np.savetxt("lol.txt",I_ret)
         return model_tot ### Binned modelled sequence shifted at (kp,v0)
 
 

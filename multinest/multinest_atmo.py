@@ -5,10 +5,6 @@ Created on Thu Jan 27 11:03:12 2022
 
 @author: florian
 """
-
-import json
-import sys
-import scipy.stats, scipy
 import pymultinest
 from argparse import ArgumentParser
 # from mpi4py import MPI
@@ -20,15 +16,8 @@ import petit_model as model
 import read_data as read_d
 import model_interpolate as interpmod
 import calculate_likelihood as like_HR
-import likelihood_LR as like_LR
 from priors import Priors
-
-# MPI.pickle.__init__(dill.dumps, dill.loads)
-
-# def mpi_print(*args):
-#     if MPI.COMM_WORLD.Get_rank() == 0:
-#         print(*args)
-        
+  
 def mpi_print(*args):
     print(*args)
         

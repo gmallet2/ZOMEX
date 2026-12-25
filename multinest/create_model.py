@@ -236,6 +236,8 @@ class Model:
             wl,flux = self._broaden(self.flux,self.wl,broadening,norm,nf,margin,vrot_kms)
         return wl,flux,self.orders #list of wl arrays for each order, of flux for each order, of orders numbers.
 
+    #def shift(self,phases) : 
+        #appel à model_interpolate.py
 class TemplateModel(Model) : 
     def __init__(self, d_param,d_planet_params,f_orders_spirou,l_orders="all"):
         super().__init__(d_param, d_planet_params, l_orders=l_orders,mode_templates=True,f_orders_spirou=f_orders_spirou)

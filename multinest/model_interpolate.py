@@ -1,6 +1,7 @@
 import numpy as np
-import model_interpolate_functions as modfunc
+from scipy import interpolate
 
+C_KMS      = 299792.458 #km.s-1
 
 def prepare_to_likelihood(config,wl,flux,orders,params):
     mod_2D=[]
@@ -45,3 +46,55 @@ def prepare_to_likelihood(config,wl,flux,orders,params):
         final_std = final_std+indiv_std# same here for the data    
         final_number.append(number)
     return final_data,final_model,final_std,final_number
+
+def _shift_model_one_order(flux_order,wl,wl_data,n_order,dvp,phases,ddv,window) : 
+    flux_order = interpolate.interp1d(wl,flux_order,kind='linear')
+    model_ret = np.zeros((len(phases),len(V)))
+    for j in range(len(phases)) : 
+        I_tmp= np.zeros(len(V))
+        for dd in ddv:
+            I_tmp += flux_order(((V+dd-dvp[j])/C_KMS+1.0)*w_mean)*window[j]
+        I_tmp = I_tmp/len(ddv)### Average values to be closer to measured values
+        #I_tmp = np.mean(I_tmp)
+        model_ret[j] = I_tmp
+    return model_ret
+
+def _pca_one_order(flux_shifted,proj) : 
+    """
+    Apply PCA to a flux array of a model of exoplanet.
+    Inputs : 
+        -> flux_shifted : flux in the geo frame
+        -> proj : the projectors FROM THE DATA, since we need to apply the same pca for the model as for the data
+    """
+    Il    = np.log(flux_shifted+1.0)
+    im    = 0.0
+    ist   = 1.0 
+    #im    = np.tile(np.nanmean(Il,axis=0),(len(Il),1))
+    #ist   = np.tile(np.nanstd(Il,axis=0),(len(Il),1))
+    ff =(Il-im)/ist
+    model_ret= np.exp((ff-np.matmul(proj,ff))*ist+im)-1.0
+    model_ret = model_ret.T
+    model_ret = model_ret[50:-50] #To avoid values on the side
+    model_ret -= np.mean(model_ret,axis=0)
+    model_ret = model_ret.T
+    return model_ret
+
+def shift_model(flux,wl,wl_data,orders ,K_p,V_sys,phases,V_star,window,proj) : 
+    """
+    flux : list of fluxs (or radius in transmission) for each order
+    wl : list of wl for each order : FOR THE DATA, since we'll interpolate the flux of the models on the data
+    orders : list of orders ["32","33"...]
+    phases : list of phases
+    """
+    sig_v_int = 1.15   ### Half-width of the window [km/s] (we take half of SPIRou pixel)
+    N_v_int   = 7     ### Number of points of the integration
+    ddv = np.linspace(-sig_v_int,sig_v_int,N_v_int)
+
+    DVP = K_p*np.sin(2.0*np.pi*phases)+V_sys+V_star
+    final_fluxs = []
+    for i in range(len(orders)) :  #For each order 
+        model_ret = _shift_model_one_order(flux[i],wl[i],orders[i],DVP,phases,ddv,window)
+        model_ret = _pca_one_order(model_ret,proj[i])
+        final_fluxs.append(model_ret) #List of list
+    return final_fluxs
+

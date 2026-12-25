@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 
 import numpy as np
+import pickle
 
+C_KMS = 299792.458  #km/s 
 
 def make_data(args):
     """Make data dictionary for HD 189"""
@@ -172,3 +174,37 @@ def make_data(args):
         pkl = pkl,
         LRS_file=LRS_file,
 		    )
+
+class Data() : 
+    #Create data for multinest from .pkl reduced file: used once
+    def __init__(self,f_data):
+        with open(f_data,'rb') as f:
+            self.orders,W_data,self.flux,T_obs,self.phase,self.window,berv,Vc,SN, self.proj = pickle.load(f)
+            lambdas = np.zeros((2,130))
+            self.V = []
+            self.std = []
+            self.V_star = Vc-berv
+            self.wl_mean = []
+            for k in range(len(self.orders)):
+                wl_mean = np.mean(W_data[k])
+                self.wl_mean.append(wl_mean)
+                self.V.append(C_KMS*(W_data[k]/wl_mean - 1.)) #Change of variable : wavelength to velocity. So V is a list of velocity arrays.
+
+                std = np.std(self.flux[k], axis=0)
+                self.std.append(std)
+
+
+                lambdas[:,self.orders[k]] = [W_data[k][0],W_data[k][-1]]
+
+                
+
+
+
+
+
+
+
+
+
+
+

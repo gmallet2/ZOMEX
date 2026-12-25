@@ -1,4 +1,3 @@
-import numpy as np
 import pickle
 
 def return_data(config_dict):
@@ -28,30 +27,9 @@ def return_data(config_dict):
         #print(len(proj))
         #exit()        
 
-#    only if you use LRS
-	
-#    uncertainties_LR = []
-#    data_LR = []
-#    data_LR_wavelength = []
-#    data_table = np.loadtxt(config_dict["LRS_file"], skiprows=1)
-#    for i in range(len(data_table)): #reading the data file
-#        data_LR_wavelength.append(data_table[i][0])
-#        data_LR.append(data_table[i][1])
-#        uncertainties_LR.append(data_table[i][2])
-#
-
- #final_data and final std contain num_transit arrays of size norders*nphase.
- #each cnsecutive array is a new phase, until all phases are explored 
- #and you get to a new order.
- 
-#final V contains num_transit arrays of size norders,
-#as we don't require a phase dependency.
-    #print(len(proj_data))
-    #exit()
-
     return {
 			"orders": orders_data,
-       "wmean" : wmean_data,  
+            "wmean" : wmean_data,  
             "V"    : V_data,
 			"intensity": intensity_data,
             "std" : std_data,
@@ -59,7 +37,4 @@ def return_data(config_dict):
             "window" : window_data,
             "Vstar" : V_star,
             "proj" : proj_data,
-            "data_LR" : data_LR,
-            "data_LR_wavelength" : data_LR_wavelength,
-            "uncertainties_LR" :uncertainties_LR ,
         }
