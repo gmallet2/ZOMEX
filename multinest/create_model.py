@@ -239,22 +239,22 @@ class Model:
     #def shift(self,phases) : 
         #appel à model_interpolate.py
 class TemplateModel(Model) : 
-    def __init__(self, d_param,d_planet_params,f_orders_spirou,l_orders="all"):
-        super().__init__(d_param, d_planet_params, l_orders=l_orders,mode_templates=True,f_orders_spirou=f_orders_spirou)
+    def __init__(self, d_params,d_planet_params,f_orders_spirou,l_orders="all"):
+        super().__init__(d_params, d_planet_params, l_orders=l_orders,mode_templates=True,f_orders_spirou=f_orders_spirou)
     def compute_template(self) : 
         self.PT(pt="guillot",T_eq=model.T_eq_from_T_star(),T_int=300.,kappa_IR=0.01,gamma=0.4)
         self.composition(abundances={"H2": 0.74,"He": 0.24,"12C-16O": 1e-3},mean_molar_mass=2.33)
         self.compute_emission_spectrum()
         return self.broaden()
 class NormalModel(Model) : 
-    def __init__(self, d_param, f_planet_params):
+    def __init__(self, d_params, f_planet_params):
         with open(f_planet_params,"r") as f : 
             d_planet_params = json.load(f)
             needed = ["R_p","T_s","M_p","a","R_s"]
             if not all(keys in self.planet_params for keys in needed) :
                 missing = [key for key in needed if key not in self.planet_params]
                 raise KeyError("Some keys are missing in the .json dictionnary for parameters of the planet : "+str(missing))
-        super().__init__(d_param, d_planet_params, mode_templates=False)
+        super().__init__(d_params, d_planet_params, mode_templates=False)
 
 
 if __name__=="__main__" : 
