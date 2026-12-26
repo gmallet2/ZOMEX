@@ -47,13 +47,16 @@ def prepare_to_likelihood(config,wl,flux,orders,params):
         final_number.append(number)
     return final_data,final_model,final_std,final_number
 
-def _shift_model_one_order(flux_order,wl,wl_data,n_order,dvp,phases,ddv,window) : 
+def _shift_model_one_order(flux_order,wl,V_data,W_mean,dvp,phases,ddv,window) : 
+    """
+    Shifting and interpolating over velocities of the data (for same size)
+    """
     flux_order = interpolate.interp1d(wl,flux_order,kind='linear')
-    model_ret = np.zeros((len(phases),len(V)))
+    model_ret = np.zeros((len(phases),len(V_data)))
     for j in range(len(phases)) : 
         I_tmp= np.zeros(len(V))
         for dd in ddv:
-            I_tmp += flux_order(((V+dd-dvp[j])/C_KMS+1.0)*w_mean)*window[j]
+            I_tmp += flux_order(((V_data+dd-dvp[j])/C_KMS+1.0)*W_mean)*window[j]
         I_tmp = I_tmp/len(ddv)### Average values to be closer to measured values
         #I_tmp = np.mean(I_tmp)
         model_ret[j] = I_tmp
@@ -79,10 +82,10 @@ def _pca_one_order(flux_shifted,proj) :
     model_ret = model_ret.T
     return model_ret
 
-def shift_model(flux,wl,wl_data,orders ,K_p,V_sys,phases,V_star,window,proj) : 
+def shift_model(flux,wl,V_data,orders ,W_mean,K_p,V_sys,phases,V_star,window,proj) : 
     """
     flux : list of fluxs (or radius in transmission) for each order
-    wl : list of wl for each order : FOR THE DATA, since we'll interpolate the flux of the models on the data
+    wl : list of wl for each order of the model.
     orders : list of orders ["32","33"...]
     phases : list of phases
     """
@@ -93,7 +96,7 @@ def shift_model(flux,wl,wl_data,orders ,K_p,V_sys,phases,V_star,window,proj) :
     DVP = K_p*np.sin(2.0*np.pi*phases)+V_sys+V_star
     final_fluxs = []
     for i in range(len(orders)) :  #For each order 
-        model_ret = _shift_model_one_order(flux[i],wl[i],orders[i],DVP,phases,ddv,window)
+        model_ret = _shift_model_one_order(flux[i],wl[i],V_data,W_mean,DVP,phases,ddv,window)
         model_ret = _pca_one_order(model_ret,proj[i])
         final_fluxs.append(model_ret) #List of list
     return final_fluxs

@@ -241,7 +241,11 @@ class Model:
 class TemplateModel(Model) : 
     def __init__(self, d_param,d_planet_params,f_orders_spirou,l_orders="all"):
         super().__init__(d_param, d_planet_params, l_orders=l_orders,mode_templates=True,f_orders_spirou=f_orders_spirou)
-
+    def compute_template(self) : 
+        self.PT(pt="guillot",T_eq=model.T_eq_from_T_star(),T_int=300.,kappa_IR=0.01,gamma=0.4)
+        self.composition(abundances={"H2": 0.74,"He": 0.24,"12C-16O": 1e-3},mean_molar_mass=2.33)
+        self.compute_emission_spectrum()
+        return self.broaden()
 class NormalModel(Model) : 
     def __init__(self, d_param, f_planet_params):
         with open(f_planet_params,"r") as f : 
